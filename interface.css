@@ -28,7 +28,7 @@ button{letter-spacing:-.2px;font-size:16px}
 :is(input,textarea,select){border:none;background:var(--raised);border-radius:14px;padding:12px;color:white;font-size:17px}
 select{min-height:44px}
 label{font-size:15px;font-weight:500}
-button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+
 .entry,.row,.shelf,.portion,.shopline{border-color:var(--line);border-width:.5px}
 .line{background:#ffffff1f;height:6px;margin:12px 0}
 .line div{border-radius:9px}
@@ -256,7 +256,7 @@ main:is([data-screen=trainingLog],[data-screen=measurements]) .entry{overflow-wr
 .liveGrip .sheetHandle{position:absolute;top:0;left:calc(50% - 48px);width:96px;height:44px;padding:0;background:transparent;border:0;box-shadow:none;outline:none;touch-action:none;-webkit-tap-highlight-color:transparent}
 .sheetHandle::before{content:"";position:absolute;top:9px;left:calc(50% - 20px);width:40px;height:5px;background:#ffffff50;border-radius:10px}
 .sheetHandle:active::before{background:#ffffffa0}
-.sheetHandle:focus-visible::before{outline:2px solid var(--sky);outline-offset:3px}
+
 .liveBody{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;text-align:center;padding:8px 20px calc(24px + env(safe-area-inset-bottom))}
 .liveBody h1{font-size:28px;line-height:1.13;letter-spacing:-.8px;margin:6px 0 12px;overflow-wrap:anywhere}
 .liveBody .wide,.liveBody label{margin:0}
@@ -302,3 +302,15 @@ header nav:not([data-dock]){display:none}
 
 #liveSheet.scrubbing .liveEmblem{transform-origin:center}
 body:has(#liveSheet[open]) #mini .miniDay{opacity:0;transition:none}
+
+html{-webkit-tap-highlight-color:transparent}
+html:not([data-keyboard]) :focus:not(.now,.runCell.chosen){outline:none}
+html[data-keyboard] :focus-visible{outline:2px solid #fff;outline-offset:3px}
+html[data-keyboard] .sheetHandle:focus-visible{outline:none}
+html[data-keyboard] .sheetHandle:focus-visible::before{outline:2px solid white;outline-offset:3px}
+dialog:has(>.settingsHead){padding-top:0}
+dialog:has(>.settingsHead)::before{display:none}
+dialog>.settingsHead:first-child{position:sticky;top:0;z-index:2;background:#1c1c1e;padding:28px 0 8px;touch-action:none;-webkit-user-select:none;user-select:none}
+.settingsHead .settingsHandle{position:absolute;left:calc(50% - 52px);top:0;width:104px;height:44px;min-height:44px;border:0;padding:0;background:transparent;box-shadow:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+.settingsHandle::before{content:"";position:absolute;top:11px;left:calc(50% - 18px);width:36px;height:5px;border-radius:8px;background:#66666a}
+.settingsHandle:active::before{background:#aaa}

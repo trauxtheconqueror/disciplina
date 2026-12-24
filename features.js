@@ -62,7 +62,7 @@ function runView(){
 function installFeatures(){
  browse=daySelector
  $('#settings').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5" stroke-width="3"/></svg>'
- setupLaunch();connectWidgets();enableSwipes();trackScroll();installActivity()
+ installSheetInput();setupLaunch();connectWidgets();enableSwipes();trackScroll();installActivity()
  const oldMark=mark
  mark=(i,v)=>{oldMark(i,v);if(v&&i<2)delete day()['timer'+i]}
  runTimer=i=>{if(!active())return;clockStart(i);if(day()['timer'+i])modal.close();else detail(i)}
@@ -738,6 +738,11 @@ function setupLaunch(){
  const previousSettings=settings,savePreferences=saveSettings
  settings=()=>{
  previousSettings()
+ const head=modal.querySelector?.('.spread')
+ if(head?.classList){
+ head.classList.add('settingsHead')
+ head.insertAdjacentHTML('beforeend','<button type="button" class="settingsHandle" aria-label="Close settings"></button>')
+ }
  modal.querySelector?.('.spread')?.insertAdjacentHTML('afterend',launchPicker())
  }
  $('#settings').onclick=settings
@@ -1177,4 +1182,74 @@ function installActivity(){
 function projectedEnd(date,n){
  const end=new Date(Date.parse(date)+(75-n)*86400000)
  return end.toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'})
+}
+
+// Keep keyboard focus visible without painting a ring on touch or dialog autofocus.
+function installSheetInput(){
+ const keyboard=on=>document.documentElement?.toggleAttribute?.('data-keyboard',on)
+ document.addEventListener('keydown',e=>{
+ if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))keyboard(true)
+ },true)
+ document.addEventListener('pointerdown',()=>keyboard(false),true)
+ if(!modal.addEventListener)return
+ let drag=null,motion=null,closing=false,skipTap=false
+ const current=()=>modal.open&&modal.querySelector('.settingsHead')
+ const reset=()=>{
+ drag=null;closing=false;skipTap=false
+ motion?.cancel();motion=null
+ modal.style.removeProperty('translate')
+ }
+ function settle(close,offset=0){
+ const head=current()
+ if(!head||closing)return
+ closing=close
+ motion?.cancel()
+ modal.style.removeProperty('translate')
+ const finish=()=>{
+ motion=null;closing=false
+ if(close&&current()===head)modal.close()
+ }
+ if(!motionAllowed()||!modal.animate)return finish()
+ const end=close?Math.max(offset,window.innerHeight-modal.getBoundingClientRect().top+8):0
+ motion=modal.animate([{translate:'0 '+offset+'px'},{translate:'0 '+end+'px'}],{duration:close?285:230,easing:close?'cubic-bezier(.32,0,.22,1)':'cubic-bezier(.18,.82,.23,1)'})
+ motion.onfinish=finish
+ }
+ modal.addEventListener('close',reset)
+ modal.addEventListener('click',e=>{
+ if(!current()||!e.target.closest('.settingsHandle,.close'))return
+ e.preventDefault();e.stopImmediatePropagation()
+ if(!skipTap||!e.detail)settle(true)
+ skipTap=false
+ },true)
+ modal.addEventListener('pointerdown',()=>{skipTap=false},true)
+ modal.addEventListener('touchstart',e=>{
+ drag=null;skipTap=false
+ if(!current()||closing||e.touches.length!==1)return
+ const header=e.target.closest('.settingsHead')
+ if(e.target.closest('input,textarea,select,a,button:not(.settingsHandle),[contenteditable]')||(!header&&modal.scrollTop>0))return
+ const t=e.touches[0]
+ drag={x:t.clientX,y:t.clientY,time:e.timeStamp,offset:0}
+ },{passive:true})
+ modal.addEventListener('touchmove',e=>{
+ if(!drag)return
+ if(e.touches.length!==1){if(drag.active)settle(false,drag.offset);drag=null;return}
+ const t=e.touches[0],dy=t.clientY-drag.y
+ if(!drag.active){
+ if(Math.abs(dy)<5)return
+ if(dy<0||Math.abs(t.clientX-drag.x)>dy||!e.cancelable){drag=null;return}
+ drag.active=true;skipTap=true;motion?.cancel()
+ }
+ if(e.cancelable)e.preventDefault()
+ drag.offset=Math.max(0,dy)
+ if(motionAllowed())modal.style.translate='0 '+drag.offset+'px'
+ },{passive:false})
+ function release(e){
+ const d=drag;drag=null
+ if(!d?.active)return
+ if(e.cancelable)e.preventDefault()
+ const flick=d.offset>28&&d.offset/Math.max(1,e.timeStamp-d.time)>.55
+ settle(e.type==='touchend'&&(d.offset>=85||flick),d.offset)
+ }
+ modal.addEventListener('touchend',release,{passive:false})
+ modal.addEventListener('touchcancel',release)
 }
