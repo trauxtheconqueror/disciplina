@@ -61,7 +61,9 @@ function runView(){
 }
 function installFeatures(){
  const originalGo=go
- go=i=>{if(i===6)runIndex=undefined;originalGo(i)}
+ photoList=attemptPhotos
+ gallery=attemptGallery
+ go=i=>{if(i===4)photoScope=0;if(i===6)runIndex=undefined;originalGo(i)}
  const originalRender=render,originalShopping=shopping,originalPantry=pantryView
  shopping=()=>originalShopping().replaceAll('cart(this.dataset.k,this.checked)','askPurchase(this.dataset.k,this)').replace('Check a purchase to add the full amount to Pantry.','Check an item to confirm how much you bought.').replace('Buying a different size? Adjust your count in Pantry.','Partial purchases stay on the list until covered.')
  pantryView=()=>{originalPantry();main.innerHTML=main.innerHTML.replace('Purchases add full packs.','Purchases add the quantity you confirmed.')}
@@ -72,3 +74,36 @@ function installFeatures(){
  }
  render()
 }
+
+// 0 = current, -1 = all archives, positive = one archived attempt.
+let photoScope=0
+function choosePhotos(scope){
+ photoScope=scope
+ focusPhoto=0
+ single=false
+ gallery()
+}
+function attemptPhotos(){
+ const rows=(days,a)=>days.map((d,i)=>({d,a,n:i+1})).filter(p=>p.d.photo)
+ if(photoScope===0)return rows(timeline(),S.past.length+1).reverse()
+ return S.past.flatMap((a,i)=>photoScope===-1||photoScope===i+1?rows(a.days,i+1):[]).reverse()
+}
+function attemptGallery(){
+releaseGallery();photos=photoList();focusPhoto=Math.max(0,Math.min(focusPhoto,photos.length-1))
+const past=photoScope!==0
+let add=past?'':day()&&!S.finished&&day().date>=dateKey()?btn(day().photo?'View or replace today’s photo':'Add today’s photo','detail(5)','primary'):!day()?btn('Start challenge','begin()','primary'):''
+const switcher='<div class="tabs" role="group" aria-label="Photo attempts">'+['Current','Past attempts'].map((label,i)=>'<button aria-pressed="'+(past===!!i)+'" class="'+(past===!!i?'primary':'soft')+'" onclick="choosePhotos('+(-i)+')">'+label+'</button>').join('')+'</div>'
+const picker=past&&S.past.length?'<select style="width:100%" aria-label="Archived attempt" onchange="choosePhotos(+this.value)"><option value="-1">All past attempts</option>'+S.past.map((a,i)=>'<option value="'+(i+1)+'" '+(photoScope===i+1?'selected':'')+'>Attempt '+(i+1)+(a.days.length?' · '+pretty(a.days[0].date):'')+'</option>').reverse().join('')+'</select>':''
+let title='<div class="spread wrap"><h2>Progress photos</h2>'+add+'</div>'+switcher+picker+'<p class="muted space">Saved on this device · '+photos.length+(photos.length===1?' photo':' photos')+'</p>'
+if(!photos.length){
+ const hint=past?(S.past.length?'No saved photos in this selection.':'Archived photos will appear here when you finish or restart an attempt and archive it.'):'Add a photo from the daily checklist to see it here.'
+ main.innerHTML=title+'<section class="box"><h3>'+(past?'No archived photos':'No photos in this attempt')+'</h3><p class="copy">'+hint+'</p></section>';return
+}
+let controls='<div class="tabs">'+btn('Grid','single=false;gallery()',single?'':'primary')+btn('Single','showOne(focusPhoto)',single?'primary':'')+'</div>'
+let label=p=>'<b>Day '+p.n+'</b><small>'+pretty(p.d.date)+' · Attempt '+p.a+'</small>'
+let p=photos[focusPhoto]
+main.innerHTML=title+controls+(single?'<section class="box portrait"><div class="spread">'+label(p)+'</div><div class="frame" id="picture">Loading…</div><div class="spread"><button '+(focusPhoto===0?'disabled':'')+' onclick="movePhoto(-1)">Newer</button><span>'+(focusPhoto+1)+' / '+photos.length+'</span><button '+(focusPhoto===photos.length-1?'disabled':'')+' onclick="movePhoto(1)">Older</button></div>'+btn('Replace photo','editPicture(photos[focusPhoto].d)')+btn('Delete photo','removePicture()')+'</section>':'<div class="album">'+photos.map((p,i)=>btn('<div class="frame" id="pic'+i+'">Loading…</div>'+label(p),'showOne('+i+')','thumb')).join('')+'</div>')
+if(single){let el=$('#picture'),x,y;loadPic(el,p)
+el.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY}
+el.ontouchend=e=>{let t=e.changedTouches[0],dx=x-t.clientX;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(y-t.clientY))movePhoto(Math.sign(dx))}}
+else photos.forEach((p,i)=>loadPic($('#pic'+i),p))}
