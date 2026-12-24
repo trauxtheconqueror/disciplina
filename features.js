@@ -62,7 +62,7 @@ function runView(){
 function installFeatures(){
  browse=daySelector
  $('#settings').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5" stroke-width="3"/></svg>'
- connectWidgets();enableSwipes();trackScroll()
+ setupLaunch();connectWidgets();enableSwipes();trackScroll()
  const originalGo=go
  photoList=attemptPhotos
  gallery=attemptGallery
@@ -337,10 +337,12 @@ function enableSwipes(){
 function expandDock(){document.body?.classList?.remove('compact')}
 function drawMini(i){
  const d=day(),n=d?count(d):0
- const label=d?'Day '+S.days.length+' · '+n+'/6':'75 Hard'
+ const label=d?'Day '+counterValue(S.days.length)+' · '+counterValue(n)+'/6':'75 Hard'
  const nextTask=d?(names[d.ok.findIndex(v=>!v)]||'Day complete'):'View today'
  $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="selectDock(0)"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
  animateMini(d,n)
+ if(d)animateMeter($('#mini').querySelector?.('.miniDay'),'bottom',S,[S.days.length,n])
+ else delete meterHistory.bottom
 }
 function trackScroll(){
  let anchor=0
@@ -367,7 +369,7 @@ function activityDial(d){
  const arrow=['M-3 0H3M0 -3L3 0 0 3','M-3 -2.5 -1 0 -3 2.5M1 -2.5 3 0 1 2.5','M0 3V-3M-3 0 0 -3 3 0'][i]
  return '<linearGradient id="dial'+i+'" x1="0%" y1="100%" x2="100%" y2="0%"><stop stop-color="'+a+'"/><stop offset="1" stop-color="'+b+'"/></linearGradient><g data-ring="'+i+'"><g fill="none" stroke-width="13"><circle cx="66" cy="66" r="'+r+'" stroke="'+a+'" opacity=".24"/><circle class="arc" cx="66" cy="66" r="'+r+'" stroke="url(#dial'+i+')" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="'+(p*circ)+' '+circ+'"/></g><circle cx="66" cy="'+(66-r)+'" r="6.5" fill="'+a+'"/><g class="tip" transform="rotate('+360*p+' 66 66)" opacity="'+Math.min(1,p*45)+'"><circle cx="67.6" cy="'+(66-r)+'" r="6.5" fill="#000" opacity=".28"/><circle cx="66" cy="'+(66-r)+'" r="6.5" fill="'+b+'"/></g><path transform="translate(66 '+(66-r)+')" d="'+arrow+'" fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>' 
  }).join('')
- return '<div class="dailyStats"><svg viewBox="0 0 132 132" aria-hidden="true">'+tracks+'</svg><div>'+data.map(([title,v,max,a,b],i)=>'<div class="stat"><span>'+title+'</span><b style="color:'+b+'">'+v+'<em> / '+max+(i===2?' oz':'')+'</em></b></div>').join('')+'</div></div>'
+ return '<div class="dailyStats"><svg viewBox="0 0 132 132" aria-hidden="true">'+tracks+'</svg><div>'+data.map(([title,v,max,a,b],i)=>'<div class="stat"><span>'+title+'</span><b style="color:'+b+'">'+counterValue(v)+'<em> / '+max+(i===2?' oz':'')+'</em></b></div>').join('')+'</div></div>'
 }
 function summaryToday(){
  const d=day()||empty(dateKey()),n=S.days.length||1,c=count(d),items=forDay(d,n-1)
@@ -380,6 +382,7 @@ function summaryToday(){
  const calendar='<section class="box"><div class="spread"><h2>Challenge progress</h2><span class="mint">'+Math.floor(total*100/75)+'%</span></div>'+dayGrid()+'<div class="spread muted"><span>'+total+' days complete</span><span>75 days</span></div></section>'
  main.innerHTML='<div class="todayLayout"><div>'+stats+(editing()?'<p class="space muted">Editing an earlier day. Later entries are preserved.</p>':'')+tasks+'</div><aside>'+waterBox+'<section class="box shortcuts">'+btn(icon(5)+'<span>'+esc(modes[activeMode()])+'</span>','go(1)','linkRow')+btn(icon(4)+'<span>Gym check-in</span>','gym()','linkRow')+'</section>'+calendar+(n>1?btn('Go back to Day '+(n-1),'backDay()'):'')+'</aside></div>'
  animateDial(d)
+ animateMeter(main.querySelector?.('.dailyStats'),'activity',d,[count(d),Number(d.ok[0])+Number(d.ok[1]),d.water])
  paintGrid()
  animateMeter(main.querySelector?.(".hydration"),"water",d,[d.water],128)
 }
@@ -535,7 +538,7 @@ function animateMeter(container,key,d,values,goal){
  if(old?.frame!=null)window.cancelAnimationFrame(old.frame)
  const state=meterHistory[key]={day:d,values:values.slice(),targets:values.slice(),frame:null}
  if(old?.day!==d||!motionAllowed()||!window.requestAnimationFrame)return
- const line=container.querySelector('.line div'),changes=[]
+ const line=goal?container.querySelector('.line div'):null,changes=[]
  container.querySelectorAll('.rolling').forEach((el,i)=>{
  const from=old.values[i],to=values[i]
  if(from===to||!Number.isFinite(from)||!Number.isFinite(to))return
@@ -678,4 +681,38 @@ function connectWidgets(){
  const d=timeline()[view-1]
  if(foodTab===0&&d)animateMeter(main.querySelector?.('.meter'),'nutrition',d,sumStats(view,d),sumStats(view)[0])
  }
+}
+
+// Keep launch preferences independent from challenge restarts and log imports.
+const launchKey='disciplina.openOn'
+const launchViews=destinations.flatMap(([group,root,children])=>{
+ const list=children.length?children:[['Workouts',root]]
+ return list.map(([name,target,food=0])=>({id:target+'-'+food,group,name,target,food}))
+})
+function launchView(id=localStorage.getItem(launchKey)){
+ return launchViews.find(v=>v.id===id)||launchViews[0]
+}
+function launchPicker(){
+ const current=launchView()
+ return '<label class="openOn">Open on<select id="openOn" class="wide">'+launchViews.map(v=>'<option value="'+v.id+'" '+(v===current?'selected':'')+'>'+v.group+' › '+v.name+'</option>').join('')+'</select></label><small>Opens here when you launch Disciplina on this device.</small>'
+}
+function setupLaunch(){
+ const previousSettings=settings,savePreferences=saveSettings
+ settings=()=>{
+ previousSettings()
+ modal.querySelector?.('.spread')?.insertAdjacentHTML('afterend',launchPicker())
+ }
+ $('#settings').onclick=settings
+ saveSettings=()=>{
+ const option=modal.querySelector?.('#openOn')
+ const page=Number($('#page').value)
+ if(option&&$('#book').value.trim()&&Number.isInteger(page)&&page>=0)
+ localStorage.setItem(launchKey,launchView(option.value).id)
+ savePreferences()
+ }
+ const chosen=launchView()
+ tab=chosen.target
+ foodTab=chosen.food
+ preview=activeMode()
+ view=S.days.length||1
 }
