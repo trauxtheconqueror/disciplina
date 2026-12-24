@@ -76,6 +76,7 @@ function installFeatures(){
  else if(tab!==6)originalRender()
  else {releaseGallery();runView()}
  drawDock()
+ rememberScreen()
  }
  render()
 }
@@ -689,12 +690,22 @@ const launchViews=destinations.flatMap(([group,root,children])=>{
  const list=children.length?children:[['Workouts',root]]
  return list.map(([name,target,food=0])=>({id:target+'-'+food,group,name,target,food}))
 })
+const recentScreenKey='disciplina.lastScreen'
 function launchView(id=localStorage.getItem(launchKey)){
- return launchViews.find(v=>v.id===id)||launchViews[0]
+ const target=id==='last'?localStorage.getItem(recentScreenKey):id
+ return launchViews.find(v=>v.id===target)||launchViews[0]
+}
+function rememberScreen(){
+ // Save immediately because iOS may suspend a web app without a close event.
+ if(localStorage.getItem(launchKey)!=='last')return
+ const current=launchViews.find(v=>v.target===tab&&(tab!==3||v.food===foodTab))
+ if(current&&localStorage.getItem(recentScreenKey)!==current.id)localStorage.setItem(recentScreenKey,current.id)
 }
 function launchPicker(){
- const current=launchView()
- return '<label class="openOn">Open on<select id="openOn" class="wide">'+launchViews.map(v=>'<option value="'+v.id+'" '+(v===current?'selected':'')+'>'+v.group+' › '+v.name+'</option>').join('')+'</select></label><small>Opens here when you launch Disciplina on this device.</small>'
+ const id=localStorage.getItem(launchKey)
+ const current=id==='last'?id:launchView(id).id
+ const options=[['last','Last used'],...launchViews.map(v=>[v.id,v.group+' › '+v.name])]
+ return '<label class="openOn">Open on<select id="openOn" class="wide">'+options.map(([key,label])=>'<option value="'+key+'" '+(key===current?'selected':'')+'>'+label+'</option>').join('')+'</select></label><small>Last used reopens the last tab and subtab you viewed on this device.</small>'
 }
 function setupLaunch(){
  const previousSettings=settings,savePreferences=saveSettings
@@ -707,7 +718,7 @@ function setupLaunch(){
  const option=modal.querySelector?.('#openOn')
  const page=Number($('#page').value)
  if(option&&$('#book').value.trim()&&Number.isInteger(page)&&page>=0)
- localStorage.setItem(launchKey,launchView(option.value).id)
+ localStorage.setItem(launchKey,option.value==='last'?'last':launchView(option.value).id)
  savePreferences()
  }
  const chosen=launchView()
