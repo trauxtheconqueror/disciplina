@@ -154,9 +154,7 @@ function drawDock(){
  nav.innerHTML=keys+'<span class="lens" aria-hidden="true"><span class="lensStrip">'+faces.map(face=>'<span>'+face+'</span>').join('')+'</span></span>'
  if(nav.dataset)nav.dataset.dock="ready"
  glideTo(nav,i)
- sub.style?.setProperty('--section',Math.max(0,sectionIndex()))
- sub.style?.setProperty('--parts',destinations[i][2].length||1)
- sub.innerHTML=destinations[i][2].map(([name,t,f],j)=>'<button aria-pressed="'+(t===tab&&(f===undefined||f===foodTab))+'" onclick="selectSection('+j+')">'+name+'</button>').join('')
+ drawSections(sub,i)
 }
 function sectionIndex(){
  return destinations[dockIndex()][2].findIndex(([,t,f])=>t===tab&&(f===undefined||foodTab===f))
@@ -202,7 +200,7 @@ function glideTo(nav,target){
  const t=Math.min(1,(time-start)/duration)
  if(t>=1)return finish()
  // Accelerate across intermediate icons and settle just past the target.
- const u=1-t,eased=1-u*u*u*(1+2*t-5*t*t)
+ const eased=glassEase(t)
  positionLens(nav,from+delta*eased)
  lensFrame=window.requestAnimationFrame(step)
  }
@@ -1268,11 +1266,11 @@ function bindSections(){
  const bar=$('#subnav')
  if(!bar?.addEventListener)return
  let drag,block=false
- const place=x=>bar.style.setProperty('--section',x)
+ const place=x=>moveSectionLens(bar,x)
  const clamp=(x,n)=>Math.max(0,Math.min(n-1,x))
  const slot=(d,x)=>clamp(Math.floor((x-d.left)/d.w),d.n)
  function reset(){
- drag=null;bar.classList.remove('sliding');place(Math.max(0,sectionIndex()))
+ drag=null;settleSection(bar,Math.max(0,sectionIndex()))
  }
  function begin(p,id,time){
  block=false
@@ -1289,11 +1287,11 @@ function bindSections(){
  if(Math.abs(dx)<6&&Math.abs(dy)<8)return
  if(Math.abs(dx)<Math.abs(dy)*1.2){block=true;return reset()}
  d.active=true;block=true
+ haltSection();bar.classList.remove('coasting')
  bar.classList.add('sliding')
  if(d.id!=='touch'&&bar.setPointerCapture)bar.setPointerCapture(d.id)
  }
- const next=clamp(d.i-Math.sign(dx),d.n)
- const follows=d.start===d.i?clamp(d.i+Math.sign(dx),d.n)!==d.i:next===d.i
+ const follows=d.start!==d.i||clamp(d.i+Math.sign(dx),d.n)!==d.i
  d.pos=clamp(follows?(p.clientX-d.left)/d.w-.5:d.i-Math.max(-1,Math.min(1,dx/d.w)),d.n)
  d.follow=follows
  place(d.pos)
@@ -1309,10 +1307,12 @@ function bindSections(){
  if(d.active){
  const dx=p.clientX-d.x
  j=Math.round(d.pos)
- if(j===d.i&&Math.abs(dx)>(time-d.time<260?22:42))j=clamp(d.i+Math.sign(dx)*(d.follow?1:-1),d.n)
+ if(d.start!==d.i&&time-d.time<260&&Math.abs(dx)>22&&(j===d.start||j===d.i||Math.abs(dx)<=d.w))j=clamp(d.i-Math.sign(dx),d.n)
+ else if(d.start===d.i&&j===d.i&&Math.abs(dx)>(time-d.time<260?22:42))j=clamp(d.i+Math.sign(dx)*(d.follow?1:-1),d.n)
  }
- drag=null;bar.classList.remove('sliding');place(j)
+ drag=null
  if(j!==d.i)selectSection(j)
+ else settleSection(bar,j)
  }
  // iOS retains the original touch target when the finger crosses a button boundary.
  const opts={capture:true,passive:false}
@@ -1449,4 +1449,56 @@ function installOptics(){
  accessible.addEventListener?.('change',refresh)
  main.addEventListener('load',refresh,true)
  schedule()
+}
+
+// The lens and its magnified labels travel in opposite directions by one slot.
+let sectionPos=null,sectionFrame=null,sectionRoot=-1
+function haltSection(){
+ if(sectionFrame!==null)window.cancelAnimationFrame(sectionFrame)
+ sectionFrame=null
+}
+function moveSectionLens(bar,pos){
+ sectionPos=pos
+ const parts=destinations[dockIndex()][2].length
+ bar.style?.setProperty('--section',pos)
+ bar.style?.setProperty('--tilt',((pos-(parts-1)/2)*24)+'deg')
+}
+function glassEase(t){
+ const u=1-t
+ return 1-u*u*u*(1+2*t-5*t*t)
+}
+function settleSection(bar,to){
+ haltSection()
+ const from=sectionPos,delta=to-from,held=bar.classList?.contains?.('sliding')
+ const finish=()=>{
+ moveSectionLens(bar,to)
+ bar.classList?.remove('sliding','coasting')
+ sectionFrame=null
+ }
+ if(from===null||!bar.style||!bar.classList||!motionAllowed()||!window.requestAnimationFrame||(!held&&Math.abs(delta)<.002))return finish()
+ bar.classList.add('sliding','coasting')
+ const duration=held?190+Math.min(1,Math.abs(delta))*110:240+Math.min(3,Math.abs(delta))*70
+ let start
+ function step(time){
+ start??=time
+ const t=Math.min(1,(time-start)/duration)
+ if(t>=1)return finish()
+ moveSectionLens(bar,from+delta*glassEase(t))
+ sectionFrame=window.requestAnimationFrame(step)
+ }
+ sectionFrame=window.requestAnimationFrame(step)
+}
+function drawSections(bar,root){
+ const items=destinations[root][2],index=Math.max(0,sectionIndex())
+ if(sectionRoot!==root||!bar.querySelector?.('.sectionLens')){
+ haltSection()
+ sectionPos=null;sectionRoot=root
+ bar.style?.setProperty('--parts',items.length)
+ const buttons=items.map(([name],j)=>'<button style="--key:'+j+'" aria-pressed="'+(j===index)+'" onclick="selectSection('+j+')">'+name+'</button>').join('')
+ const labels=items.map(([name])=>'<span>'+name+'</span>').join('')
+ bar.innerHTML=buttons+'<span class="sectionLens" aria-hidden="true"><span class="sectionGlass"><span class="lensStrip">'+labels+'</span></span></span>'
+ }else{
+ bar.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===index)))
+ }
+ settleSection(bar,index)
 }

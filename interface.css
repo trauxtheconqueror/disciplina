@@ -317,8 +317,6 @@ dialog>.menuHead:first-child{position:sticky;top:0;z-index:2;background:#1c1c1e;
 
 #settings svg.aresGear,#mini button svg.aresGear{width:26px;height:26px;display:block;color:#f6f6fa}
 #settings{background:linear-gradient(145deg,#ffffff26,#ffffff04 46%,#ffffff12),#19191e70;box-shadow:inset 0 1px 1px #ffffff60,inset 0 -1px 1px #fff3,0 4px 12px #0004}
-#subnav.sliding:before{transition:none;transform:translateX(calc(var(--section)*100%)) scale(1.045,1.08);background:linear-gradient(165deg,#ffffff30,#ffffff0e 55%,#ffffff25);box-shadow:inset 0 1px 1px #fffc,inset 0 -1px 1px #b3e4ff88,0 3px 10px #0005}
-#subnav.sliding button{color:#fcfcff}
 #subnav button:active{transform:none}
 #subnav,#subnav button{-webkit-touch-callout:none}
 .aresOptics{position:fixed;z-index:7;pointer-events:none;overflow:hidden;contain:strict;isolation:isolate;background:#000;opacity:.93;user-select:none;-webkit-user-select:none}
@@ -330,3 +328,35 @@ dialog>.menuHead:first-child{position:sticky;top:0;z-index:2;background:#1c1c1e;
 #subnav,#subnav button{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 dialog>.menuHead:first-child{isolation:isolate;min-height:80px}
 dialog>.menuHead h2{min-width:0;overflow-wrap:anywhere}
+
+/* Keep the lens out of the touch path. Only the inner glass scales. */
+#subnav .sectionLens{
+ position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--parts));
+ transform:translate3d(calc(var(--section)*100%),0,0);pointer-events:none;z-index:1
+}
+#subnav .sectionGlass{
+ display:block;width:100%;height:100%;border-radius:999px;overflow:hidden;opacity:0;
+ background:linear-gradient(calc(145deg + var(--tilt,0deg)),#ffffff20,transparent 24%,#0001 68%,#fff2);
+ box-shadow:inset 0 1px 1px #ffffff70,inset 0 -1px 1px #f7ffff66,inset 2px 0 3px #ffc99733,inset -2px 0 3px #93cdff44,0 3px 10px #0003
+}
+#subnav .lensStrip{
+ grid-template-columns:repeat(var(--parts),minmax(0,1fr));width:calc(var(--parts)*100%);
+ transform:translate3d(calc(var(--section)*-100% / var(--parts)),0,0);color:var(--rose)
+}
+#subnav .lensStrip>span{font:650 14px/1.32 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.18px;white-space:nowrap}
+@media(max-width:360px){#subnav .lensStrip>span{font-size:12px}}
+#subnav.sliding:before{opacity:0;transition:none}
+#subnav.sliding .sectionGlass{opacity:1;transform:scale(1.15,1.25)}
+#subnav.sliding.coasting .sectionGlass{transform:scale(1.15,1.14)}
+#subnav.sliding button{
+ color:#f6f6fa;transition:none;--cut:calc((var(--section) - var(--key))*100%);
+ --aperture:linear-gradient(to right,black calc(var(--cut) - 7%),transparent calc(var(--cut) - 6%),transparent calc(var(--cut) + 106%),black calc(var(--cut) + 107%));
+ -webkit-mask-image:var(--aperture);mask-image:var(--aperture)
+}
+@media(prefers-reduced-motion:no-preference){
+ #subnav .sectionGlass{transition:transform .19s cubic-bezier(.22,.9,.27,1.15),opacity .12s}
+ #subnav.sliding .sectionGlass{transition:transform .19s cubic-bezier(.22,.9,.27,1.15)}
+ #subnav:not(.sliding):before{transition:opacity .12s}
+}
+@media(prefers-reduced-motion:reduce){#subnav.sliding .sectionGlass{transform:scale(1.15,1.05)}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){#subnav .sectionGlass{background:#090a0e}}
