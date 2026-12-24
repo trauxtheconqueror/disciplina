@@ -740,11 +740,6 @@ function setupLaunch(){
  const previousSettings=settings,savePreferences=saveSettings
  settings=()=>{
  previousSettings()
- const head=modal.querySelector?.('.spread')
- if(head?.classList){
- head.classList.add('settingsHead')
- head.insertAdjacentHTML('beforeend','<button type="button" class="settingsHandle" aria-label="Close settings"></button>')
- }
  modal.querySelector?.('.spread')?.insertAdjacentHTML('afterend',launchPicker())
  }
  $('#settings').onclick=settings
@@ -1193,9 +1188,18 @@ function installSheetInput(){
  if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))keyboard(true)
  },true)
  document.addEventListener('pointerdown',()=>keyboard(false),true)
+ const originalPop=pop
+ pop=(title,body)=>{
+ originalPop(title,body)
+ const head=modal.querySelector?.('.spread')
+ if(head?.classList){
+ head.classList.add('menuHead')
+ head.insertAdjacentHTML('beforeend','<button type="button" class="menuHandle" aria-label="Dismiss menu"></button>')
+ }
+ }
  if(!modal.addEventListener)return
  let drag=null,motion=null,closing=false,skipTap=false
- const current=()=>modal.open&&modal.querySelector('.settingsHead')
+ const current=()=>modal.open&&modal.querySelector('.menuHead')
  const reset=()=>{
  drag=null;closing=false;skipTap=false
  motion?.cancel();motion=null
@@ -1218,7 +1222,7 @@ function installSheetInput(){
  }
  modal.addEventListener('close',reset)
  modal.addEventListener('click',e=>{
- if(!current()||!e.target.closest('.settingsHandle,.close'))return
+ if(!current()||!e.target.closest('.menuHandle,.close'))return
  e.preventDefault();e.stopImmediatePropagation()
  if(!skipTap||!e.detail)settle(true)
  skipTap=false
@@ -1227,10 +1231,10 @@ function installSheetInput(){
  modal.addEventListener('touchstart',e=>{
  drag=null;skipTap=false
  if(!current()||closing||e.touches.length!==1)return
- const header=e.target.closest('.settingsHead')
- if(e.target.closest('input,textarea,select,a,button:not(.settingsHandle),[contenteditable]')||(!header&&modal.scrollTop>0))return
+ const header=e.target.closest('.menuHead')
+ if(e.target.closest('input,textarea,select,a,button:not(.menuHandle),[contenteditable]')||(!header&&modal.scrollTop>0))return
  const t=e.touches[0]
- drag={x:t.clientX,y:t.clientY,time:e.timeStamp,offset:0}
+ drag={x:t.clientX,y:t.clientY,time:e.timeStamp,offset:0,header}
  },{passive:true})
  modal.addEventListener('touchmove',e=>{
  if(!drag)return
@@ -1238,7 +1242,7 @@ function installSheetInput(){
  const t=e.touches[0],dy=t.clientY-drag.y
  if(!drag.active){
  if(Math.abs(dy)<5)return
- if(dy<0||Math.abs(t.clientX-drag.x)>dy||!e.cancelable){drag=null;return}
+ if(dy<0||Math.abs(t.clientX-drag.x)>dy||(!e.cancelable&&!drag.header)){drag=null;return}
  drag.active=true;skipTap=true;motion?.cancel()
  }
  if(e.cancelable)e.preventDefault()
@@ -1263,53 +1267,87 @@ function settingsGear(){
 function bindSections(){
  const bar=$('#subnav')
  if(!bar?.addEventListener)return
- let g,block=false
- const limit=(x,n)=>Math.max(0,Math.min(n-1,x))
+ let drag,block=false
  const place=x=>bar.style.setProperty('--section',x)
+ const clamp=(x,n)=>Math.max(0,Math.min(n-1,x))
+ const slot=(d,x)=>clamp(Math.floor((x-d.left)/d.w),d.n)
  function reset(){
- g=null;bar.classList.remove('sliding');place(Math.max(0,sectionIndex()))
+ drag=null;bar.classList.remove('sliding');place(Math.max(0,sectionIndex()))
  }
- bar.addEventListener('pointerdown',e=>{
- if(!e.isPrimary||e.button!==0)return reset()
+ function begin(p,id,time){
  block=false
- const b=bar.getBoundingClientRect(),n=destinations[dockIndex()][2].length
- if(n<2)return
- const left=b.left+4,w=(b.width-8)/n,i=sectionIndex()
- g={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,left,w,n,i,root:dockIndex(),direct:Math.floor((e.clientX-left)/w)===i}
- })
- function move(e){
- if(!g||g.id!==e.pointerId)return
- const dx=e.clientX-g.x,dy=e.clientY-g.y
- if(!g.active){
- if(Math.abs(dx)<6)return
- if(Math.abs(dx)<Math.abs(dy)*1.3)return reset()
- g.active=true;block=true
+ const b=bar.getBoundingClientRect(),root=dockIndex(),n=destinations[root][2].length
+ if(n<2||b.width<=8)return reset()
+ drag={id,x:p.clientX,y:p.clientY,time,left:b.left+4,w:(b.width-8)/n,n,i:sectionIndex(),root}
+ drag.start=slot(drag,p.clientX)
+ }
+ function move(p){
+ const d=drag
+ if(!d)return
+ const dx=p.clientX-d.x,dy=p.clientY-d.y
+ if(!d.active){
+ if(Math.abs(dx)<6&&Math.abs(dy)<8)return
+ if(Math.abs(dx)<Math.abs(dy)*1.2){block=true;return reset()}
+ d.active=true;block=true
  bar.classList.add('sliding')
- if(bar.setPointerCapture)bar.setPointerCapture(g.id)
+ if(d.id!=='touch'&&bar.setPointerCapture)bar.setPointerCapture(d.id)
  }
- const pos=(e.clientX-g.left)/g.w-.5
- const outward=g.direct&&(g.i===0&&dx<0||g.i===g.n-1&&dx>0)
- g.follow=g.direct&&!outward
- g.pos=limit(g.follow?pos:g.i-Math.max(-1,Math.min(1,dx/g.w)),g.n)
- place(g.pos)
+ const next=clamp(d.i-Math.sign(dx),d.n)
+ const follows=d.start===d.i?clamp(d.i+Math.sign(dx),d.n)!==d.i:next===d.i
+ d.pos=clamp(follows?(p.clientX-d.left)/d.w-.5:d.i-Math.max(-1,Math.min(1,dx/d.w)),d.n)
+ d.follow=follows
+ place(d.pos)
  }
- bar.addEventListener('pointermove',move)
- bar.addEventListener('pointerup',e=>{
- if(!g||e.pointerId!==g.id)return
- const d=g
- if(!d.active||d.root!==dockIndex()||Math.abs(e.clientY-d.y)>68)return reset()
- const dx=e.clientX-d.x
- let j=Math.round(d.pos)
- if(j===d.i&&Math.abs(dx)>(e.timeStamp-d.t<260?22:42))j=limit(d.i+Math.sign(dx)*(d.follow?1:-1),d.n)
- g=null;bar.classList.remove('sliding');place(j)
+ function finish(p,time){
+ const d=drag
+ if(!d||d.root!==dockIndex()||d.i!==sectionIndex()||Math.abs(p.clientY-d.y)>60)return reset()
+ if(d.id==='touch')move(p)
+ if(!drag)return
+ if(!d.active&&d.id!=='touch')return reset()
+ block=true
+ let j=slot(d,p.clientX)
+ if(d.active){
+ const dx=p.clientX-d.x
+ j=Math.round(d.pos)
+ if(j===d.i&&Math.abs(dx)>(time-d.time<260?22:42))j=clamp(d.i+Math.sign(dx)*(d.follow?1:-1),d.n)
+ }
+ drag=null;bar.classList.remove('sliding');place(j)
  if(j!==d.i)selectSection(j)
+ }
+ // iOS retains the original touch target when the finger crosses a button boundary.
+ const opts={capture:true,passive:false}
+ bar.addEventListener('touchstart',e=>{
+ if(e.touches.length!==1)return reset()
+ if(e.cancelable)e.preventDefault()
+ const p=e.touches[0]
+ begin(p,'touch',e.timeStamp)
+ if(drag)drag.finger=p.identifier
+ },opts)
+ bar.addEventListener('touchmove',e=>{
+ if(drag?.id!=='touch')return
+ if(e.cancelable)e.preventDefault()
+ if(e.touches.length!==1||e.touches[0].identifier!==drag.finger)return reset()
+ move(e.touches[0])
+ },opts)
+ bar.addEventListener('touchend',e=>{
+ if(drag?.id!=='touch')return
+ if(e.cancelable)e.preventDefault()
+ const p=e.changedTouches[0]
+ if(!p||p.identifier!==drag.finger)return reset()
+ finish(p,e.timeStamp)
+ },opts)
+ bar.addEventListener('touchcancel',reset,opts)
+ bar.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'||e.isPrimary===false||e.button!==0)return
+ begin(e,e.pointerId,e.timeStamp)
  })
- for(const type of ['pointercancel','lostpointercapture'])bar.addEventListener(type,e=>{if(g?.id===e.pointerId)reset()})
+ bar.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)move(e)})
+ bar.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId)finish(e,e.timeStamp)})
+ for(const type of ['pointercancel','lostpointercapture'])bar.addEventListener(type,e=>{if(drag?.id===e.pointerId)reset()})
  bar.addEventListener('click',e=>{
  if(block&&e.detail){e.preventDefault();e.stopImmediatePropagation();block=false}
  },true)
 }
-
 // Encode the inward sampling offset of a curved capsule in the red and green channels.
 function lensField(w,h,shapes){
  const data=new Uint8ClampedArray(w*h*4)
