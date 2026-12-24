@@ -139,7 +139,10 @@ function selectSection(i){
 function drawDock(){
  const i=dockIndex(),nav=$('nav'),sub=$('#subnav')
  drawMini(i)
- nav.innerHTML=destinations.map(([name],j)=>'<button '+(j===i?'class="sel" aria-current="page" ':'')+'onclick="selectDock('+j+')"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width=".65" d="'+dockIcons[j]+'"/></svg>'+name+'</button>').join('')
+ const faces=destinations.map(([name],j)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width=".65" d="'+dockIcons[j]+'"/></svg>'+name)
+ const keys=faces.map((face,j)=>'<button style="--key:'+j+'" '+(j===i?'class="sel" aria-current="page" ':'')+'onclick="selectDock('+j+')">'+face+'</button>').join('')
+ // The second strip is visual only. Move it opposite the lens to keep the icons aligned.
+ nav.innerHTML=keys+'<span class="lens" aria-hidden="true"><span class="lensStrip">'+faces.map(face=>'<span>'+face+'</span>').join('')+'</span></span>'
  nav.style?.setProperty('--slot',i)
  sub.style?.setProperty('--section',Math.max(0,sectionIndex()))
  sub.style?.setProperty('--parts',destinations[i][2].length||1)
@@ -168,7 +171,7 @@ function bindDockDrag(){
  const clear=()=>{
  nav.classList.remove('tracking')
  nav.style.setProperty('--slot',dockIndex())
- for(const b of nav.children)b.classList.remove('hoverSlot')
+ nav.style.setProperty('--tilt','0deg')
  drag=null
  }
  function follow(e){
@@ -183,7 +186,7 @@ function bindDockDrag(){
  const pos=Math.max(0,Math.min(3,(e.clientX-d.left)/d.width-.5))
  nav.style.setProperty('--slot',pos)
  d.choice=Math.round(pos)
- for(let j=0;j<nav.children.length;j++)nav.children[j].classList.toggle('hoverSlot',j===d.choice)
+ nav.style.setProperty('--tilt',((pos-1.5)*24)+'deg')
  }
  nav.addEventListener('pointerdown',e=>{
  if(e.isPrimary===false||e.button!==0)return
