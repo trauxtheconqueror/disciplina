@@ -999,7 +999,7 @@ function liveButtons(){
 }
 function fillActivity(){
  const card=getLiveCard(),title=card?.[1]||('Day '+(S.days.length||1)),symbol=card?.[3]??0
- livePanel.innerHTML='<div class="liveGrip"><button aria-label="Collapse" onclick="closeActivity()">⌄</button><span>DISCIPLINA</span><span></span></div><div class="liveBody"><div class="liveEmblem">'+icon(symbol)+'</div><h1>'+esc(title)+'</h1>'+liveButtons()+'</div>'
+ livePanel.innerHTML='<div class="liveGrip"><button type="button" class="sheetHandle" aria-label="Collapse activity" onclick="closeActivity()"></button><span>DISCIPLINA</span></div><div class="liveBody"><div class="liveEmblem">'+icon(symbol)+'</div><h1>'+esc(title)+'</h1>'+liveButtons()+'</div>'
  livePanel.scrollTop=0
  livePanel.dataset.kind=liveKind
  liveTimerTick()
@@ -1122,7 +1122,7 @@ function installActivity(){
  if(sheetDrag||liveClosing||e.isPrimary===false||e.button!==0)return
  const down=!!livePanel.open
  if(down){
- if(!e.target.closest('.liveGrip,.liveEmblem,.liveBody h1,#liveClock,.dailyStats')||e.target.closest('button,input,select,textarea'))return
+ if(!e.target.closest('.liveGrip,.liveEmblem,.liveBody h1,#liveClock,.dailyStats')||e.target.closest('button:not(.sheetHandle),input,select,textarea'))return
  }else if(!e.target.closest('.miniDay'))return
  sheetDrag={id:e.pointerId,x:e.clientX,y:e.clientY,down,last:e.clientY,time:e.timeStamp,speed:0}
  }
