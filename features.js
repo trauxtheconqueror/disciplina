@@ -61,7 +61,8 @@ function runView(){
 }
 function installFeatures(){
  browse=daySelector
- $('#settings').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5" stroke-width="3"/></svg>'
+ $('#settings').innerHTML=settingsGear()
+ bindSections();if(window.MutationObserver)window.requestAnimationFrame?.(installOptics)
  installSheetInput();setupLaunch();connectWidgets();enableSwipes();trackScroll();installActivity()
  const oldMark=mark
  mark=(i,v)=>{oldMark(i,v);if(v&&i<2)delete day()['timer'+i]}
@@ -302,6 +303,7 @@ function enableSwipes(){
  const el=e.target,{clientX:x,clientY:y}=e.touches[0]
  if(el.closest('nav,input,select,textarea,video,dialog,a,[contenteditable],.portrait'))return
  const sub=el.closest('#subnav'),group=el.closest('[data-swipe]')?.dataset?.swipe
+ if(sub)return
  const root=!!el.closest('header,#mini')
  if(!sub&&!root&&!group&&(x<22||x>window.innerWidth-22||tab===4&&single))return
  start={x,y,i:dockIndex(),section:sectionIndex(),at:e.timeStamp,group,root}
@@ -352,7 +354,7 @@ function drawMini(i){
  const d=day(),n=d?count(d):0
  const label=d?'Day '+counterValue(S.days.length)+' · '+counterValue(n)+'/6':'75 Hard'
  const nextTask=d?(names[d.ok.findIndex(v=>!v)]||'Day complete'):'View today'
- $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock(true)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="openActivity()"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
+ $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock(true)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="openActivity()"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+settingsGear()+'</button>'
  animateMini(d,n)
  if(d)animateMeter($('#mini').querySelector?.('.miniDay'),'bottom',S,[S.days.length,n])
  else delete meterHistory.bottom
@@ -1252,4 +1254,161 @@ function installSheetInput(){
  }
  modal.addEventListener('touchend',release,{passive:false})
  modal.addEventListener('touchcancel',release)
+}
+
+function settingsGear(){
+ const teeth=Array.from({length:10},(_,i)=>'<path transform="rotate('+36*i+' 16 16)" d="M12.9 5.1Q13.75 4.8 14 3.8L14.25 2.36Q14.4 1.65 15.15 1.65H16.85Q17.6 1.65 17.75 2.36L18 3.8Q18.25 4.8 19.1 5.1L18.2 7H13.8Z"/>').join('')
+ return '<svg class="aresGear" viewBox="0 0 32 32" aria-hidden="true" fill="currentColor">'+teeth+'<circle cx="16" cy="16" r="9.8" fill="none" stroke="currentColor" stroke-width="3.45"/><circle cx="16" cy="16" r="5.45" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'
+}
+function bindSections(){
+ const bar=$('#subnav')
+ if(!bar?.addEventListener)return
+ let g,block=false
+ const limit=(x,n)=>Math.max(0,Math.min(n-1,x))
+ const place=x=>bar.style.setProperty('--section',x)
+ function reset(){
+ g=null;bar.classList.remove('sliding');place(Math.max(0,sectionIndex()))
+ }
+ bar.addEventListener('pointerdown',e=>{
+ if(!e.isPrimary||e.button!==0)return reset()
+ block=false
+ const b=bar.getBoundingClientRect(),n=destinations[dockIndex()][2].length
+ if(n<2)return
+ const left=b.left+4,w=(b.width-8)/n,i=sectionIndex()
+ g={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,left,w,n,i,root:dockIndex(),direct:Math.floor((e.clientX-left)/w)===i}
+ })
+ function move(e){
+ if(!g||g.id!==e.pointerId)return
+ const dx=e.clientX-g.x,dy=e.clientY-g.y
+ if(!g.active){
+ if(Math.abs(dx)<6)return
+ if(Math.abs(dx)<Math.abs(dy)*1.3)return reset()
+ g.active=true;block=true
+ bar.classList.add('sliding')
+ if(bar.setPointerCapture)bar.setPointerCapture(g.id)
+ }
+ const pos=(e.clientX-g.left)/g.w-.5
+ const outward=g.direct&&(g.i===0&&dx<0||g.i===g.n-1&&dx>0)
+ g.follow=g.direct&&!outward
+ g.pos=limit(g.follow?pos:g.i-Math.max(-1,Math.min(1,dx/g.w)),g.n)
+ place(g.pos)
+ }
+ bar.addEventListener('pointermove',move)
+ bar.addEventListener('pointerup',e=>{
+ if(!g||e.pointerId!==g.id)return
+ const d=g
+ if(!d.active||d.root!==dockIndex()||Math.abs(e.clientY-d.y)>68)return reset()
+ const dx=e.clientX-d.x
+ let j=Math.round(d.pos)
+ if(j===d.i&&Math.abs(dx)>(e.timeStamp-d.t<260?22:42))j=limit(d.i+Math.sign(dx)*(d.follow?1:-1),d.n)
+ g=null;bar.classList.remove('sliding');place(j)
+ if(j!==d.i)selectSection(j)
+ })
+ for(const type of ['pointercancel','lostpointercapture'])bar.addEventListener(type,e=>{if(g?.id===e.pointerId)reset()})
+ bar.addEventListener('click',e=>{
+ if(block&&e.detail){e.preventDefault();e.stopImmediatePropagation();block=false}
+ },true)
+}
+
+// Encode the inward sampling offset of a curved capsule in the red and green channels.
+function lensField(w,h,shapes){
+ const data=new Uint8ClampedArray(w*h*4)
+ for(let i=0;i<data.length;i+=4){data[i]=data[i+1]=128;data[i+3]=255}
+ for(const [left,top,width,height,strength] of shapes){
+ const r=height/2,cy=top+r
+ for(let y=top;y<top+height;y++)for(let x=left;x<left+width;x++){
+ const dx=x+.5-Math.min(left+width-r,Math.max(left+r,x+.5)),dy=y+.5-cy
+ const d=Math.hypot(dx,dy)
+ if(d>=r||d<.01)continue
+ const t=d/r,k=-strength*(.19*t+.81*t*t*t*t)/d
+ const i=4*(y*w+x)
+ data[i]+=k*dx;data[i+1]+=k*dy
+ }
+ }
+ return data
+}
+function installOptics(){
+ if(!window.MutationObserver||!window.matchMedia||!window.CSS?.supports('clip-path','path("M0 0H1V1Z")'))return
+ const accessible=window.matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)')
+ const host=document.createElement('div'),plane=document.createElement('div')
+ host.className='aresOptics';host.inert=true;host.setAttribute('aria-hidden','true');host.hidden=true
+ const defs=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ defs.setAttribute('width','0');defs.setAttribute('height','0');defs.style.position='absolute'
+ defs.innerHTML='<defs><filter id="aresRefraction" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="field"/><feDisplacementMap in="SourceGraphic" in2="field" scale="26" xChannelSelector="R" yChannelSelector="G"/></filter></defs>'
+ const field=defs.querySelector('feImage')
+ if(!field)return
+ host.append(plane);document.body.append(defs,host)
+ let frame=0,dirty=true,layout='',copy,timer,changing=false
+ const maps=new Map()
+ function schedule(){if(!frame)frame=requestAnimationFrame(paint)}
+ function refresh(){dirty=true;schedule()}
+ function changed(){
+ host.hidden=true;changing=true;clearTimeout(timer)
+ timer=setTimeout(()=>{changing=false;schedule()},motionAllowed()?410:0)
+ }
+ function paint(){
+ frame=0
+ if(changing||accessible.matches||document.hidden){host.hidden=true;return}
+ const nav=$('nav'),pill=$('#mini .miniDay')
+ if(!pill||!nav)return
+ const small=document.body.classList.contains('compact')&&getComputedStyle(nav).visibility==='hidden'
+ const nodes=small?[...$('#mini').children]:[nav,pill]
+ const boxes=nodes.map(el=>el.getBoundingClientRect()).filter(b=>b.width>0&&b.height>0)
+ if(!boxes.length){host.hidden=true;return}
+ const x=Math.round(Math.min(...boxes.map(b=>b.left))),y=Math.round(Math.min(...boxes.map(b=>b.top)))
+ const w=Math.round(Math.max(...boxes.map(b=>b.right)))-x,h=Math.round(Math.max(...boxes.map(b=>b.bottom)))-y
+ if(w<2||h<2||w>600||h>180){host.hidden=true;return}
+ const rect=main.getBoundingClientRect()
+ if(rect.bottom<y||rect.top>y+h){host.hidden=true;return}
+ const shapes=boxes.map(b=>[Math.round(b.left)-x,Math.round(b.top)-y,Math.round(b.width),Math.round(b.height),98])
+ const key=JSON.stringify([w,h,shapes,dockIndex()])
+ if(layout!==key){
+ const path=shapes.map(([l,t,a,b])=>{
+ const r=b/2
+ return 'M'+(l+r)+' '+t+'H'+(l+a-r)+'a'+r+' '+r+' 0 0 1 0 '+b+'H'+(l+r)+'a'+r+' '+r+' 0 0 1 0 -'+b+'Z'
+ }).join(' ')
+ host.style.clipPath='path("'+path+'")'
+ if(!small){
+ const [l,t,a,b]=shapes[0],slot=(a-10)/4
+ shapes.push([l+5+Math.round(slot*dockIndex()),t+5,Math.round(slot),b-10,64])
+ }
+ if(!maps.has(key)){
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+ const ctx=canvas.getContext('2d')
+ if(!ctx)return
+ ctx.putImageData(new ImageData(lensField(w,h,shapes),w,h),0,0)
+ if(maps.size>=12)maps.delete(maps.keys().next().value)
+ maps.set(key,canvas.toDataURL())
+ }
+ field.setAttribute('href',maps.get(key))
+ field.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',maps.get(key))
+ plane.style.filter='url(#aresRefraction)'
+ host.style.width=w+'px';host.style.height=h+'px';layout=key
+ }
+ if(dirty){
+ const clone=main.cloneNode(true)
+ clone.removeAttribute('style')
+ for(const el of clone.querySelectorAll('[id],[name],[onclick],[onchange],[oninput],[autofocus],[for]')){
+ for(const attr of [...el.attributes])if(/^(id|name|on.*|autofocus|for)$/i.test(attr.name))el.removeAttribute(attr.name)
+ }
+ for(const el of clone.querySelectorAll('.rolling[data-value]'))el.textContent=el.dataset.value
+ plane.replaceChildren(clone);copy=clone;dirty=false
+ }
+ host.style.left=x+'px';host.style.top=y+'px'
+ copy.style.width=rect.width+'px'
+ copy.style.transform='translate3d('+(rect.left-x)+'px,'+(rect.top-y)+'px,0)'
+ host.hidden=false
+ }
+ new MutationObserver(records=>{if(records.some(r=>!r.target.closest?.('.digitStrip')))refresh()}).observe(main,{childList:true,subtree:true,attributes:true,attributeFilter:['open','src','class']})
+ let compact=document.body.classList.contains('compact')
+ new MutationObserver(()=>{
+ const next=document.body.classList.contains('compact')
+ if(next!==compact){compact=next;changed()}
+ }).observe(document.body,{attributes:true,attributeFilter:['class']})
+ window.addEventListener('scroll',schedule,{passive:true})
+ window.addEventListener('resize',refresh)
+ document.addEventListener('visibilitychange',refresh)
+ accessible.addEventListener?.('change',refresh)
+ main.addEventListener('load',refresh,true)
+ schedule()
 }
