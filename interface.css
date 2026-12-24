@@ -204,3 +204,4 @@ body:has(.unlockCard) #settings{display:none}
 .todayLayout .row{align-items:center}
 @media(min-width:801px){.dayPicker{max-width:490px;margin-inline:auto}.todayLayout .dailyStats{justify-content:space-evenly}.unlockCard{margin-top:64px}}
 @media(max-width:360px){.grid{grid-template-columns:repeat(6,minmax(0,1fr))}.dayPicker button:not(.todayKey){width:40px}.dayPicker select{padding-inline:3px}.dayPicker .todayKey{font-size:14px}}
+.daily .dayAction{min-height:44px;display:grid;align-items:center}.dailyStats>svg{overflow:visible}

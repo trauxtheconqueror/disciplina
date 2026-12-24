@@ -363,7 +363,8 @@ function activityDial(d){
  ]
  const tracks=data.map(([label,v,max,a,b],i)=>{
  const r=57-16*i,p=Math.max(0,Math.min(1,v/max)),circ=2*Math.PI*r
- return '<linearGradient id="dial'+i+'" x1="0%" y1="100%" x2="100%" y2="0%"><stop stop-color="'+a+'"/><stop offset="1" stop-color="'+b+'"/></linearGradient><g fill="none" stroke-width="13"><circle cx="66" cy="66" r="'+r+'" stroke="'+a+'" opacity=".24"/>'+(p?'<circle cx="66" cy="66" r="'+r+'" stroke="url(#dial'+i+')" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="'+(p*circ)+' '+circ+'"/>':'')+'</g><circle cx="66" cy="'+(66-r)+'" r="6.5" fill="'+a+'"/><path transform="translate(66 '+(66-r)+')" d="M-3 0H3M0 -3L3 0 0 3" fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+ const arrow=['M-3 0H3M0 -3L3 0 0 3','M-3 -2.5 -1 0 -3 2.5M1 -2.5 3 0 1 2.5','M0 3V-3M-3 0 0 -3 3 0'][i]
+ return '<linearGradient id="dial'+i+'" x1="0%" y1="100%" x2="100%" y2="0%"><stop stop-color="'+a+'"/><stop offset="1" stop-color="'+b+'"/></linearGradient><g data-ring="'+i+'"><g fill="none" stroke-width="13"><circle cx="66" cy="66" r="'+r+'" stroke="'+a+'" opacity=".24"/><circle class="arc" cx="66" cy="66" r="'+r+'" stroke="url(#dial'+i+')" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="'+(p*circ)+' '+circ+'"/></g><circle cx="66" cy="'+(66-r)+'" r="6.5" fill="'+a+'"/><g class="tip" transform="rotate('+360*p+' 66 66)" opacity="'+Math.min(1,p*45)+'"><circle cx="67.6" cy="'+(66-r)+'" r="6.5" fill="#000" opacity=".28"/><circle cx="66" cy="'+(66-r)+'" r="6.5" fill="'+b+'"/></g><path transform="translate(66 '+(66-r)+')" d="'+arrow+'" fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>' 
  }).join('')
  return '<div class="dailyStats"><svg viewBox="0 0 132 132" aria-hidden="true">'+tracks+'</svg><div>'+data.map(([title,v,max,a,b],i)=>'<div class="stat"><span>'+title+'</span><b style="color:'+b+'">'+v+'<em> / '+max+(i===2?' oz':'')+'</em></b></div>').join('')+'</div></div>'
 }
@@ -377,6 +378,7 @@ function summaryToday(){
  const waterBox='<section class="box hydration"><div class="spread"><h2>Hydration</h2>'+icon(7)+'</div><div class="water">'+d.water+' <span>/ 128 fl oz</span></div><div class="line"><div style="width:'+d.water/1.28+'%"></div></div><div class="tabs">'+[8,16,24].map(v=>btn('+ '+v+' oz','water('+v+')','soft')).join('')+'</div><small>Follow your clinician’s fluid guidance.</small></section>'
  const calendar='<section class="box"><div class="spread"><h2>Challenge progress</h2><span class="mint">'+Math.floor(total*100/75)+'%</span></div>'+dayGrid()+'<div class="spread muted"><span>'+total+' days complete</span><span>75 days</span></div></section>'
  main.innerHTML='<div class="todayLayout"><div>'+stats+(editing()?'<p class="space muted">Editing an earlier day. Later entries are preserved.</p>':'')+tasks+'</div><aside>'+waterBox+'<section class="box shortcuts">'+btn(icon(5)+'<span>'+esc(modes[activeMode()])+'</span>','go(1)','linkRow')+btn(icon(4)+'<span>Gym check-in</span>','gym()','linkRow')+'</section>'+calendar+(n>1?btn('Go back to Day '+(n-1),'backDay()'):'')+'</aside></div>'
+ animateDial(d)
 }
 function daySelector(){
  const current=S.days.length||1
@@ -387,4 +389,51 @@ function nativeHeader(){
  $('#pageTitle').textContent=title
  $('#sectionHint').textContent=['75 Hard','Workout plan','Meal plan','Your journey'][dockIndex()]
  main.setAttribute?.('data-screen',['today','training','history','nutrition','photos','pantry','runs'][tab])
+}
+
+// Keep visual progress independent of the log so a redraw can resume mid-sweep.
+let dialState=null
+function animateDial(d){
+ const svg=main.querySelector?.('.dailyStats svg')
+ if(!svg||!window.requestAnimationFrame)return
+ const goals=[count(d)/6,(Number(d.ok[0])+Number(d.ok[1]))/2,Math.max(0,Math.min(1,d.water/128))]
+ const previous=dialState
+ if(previous?.frame!=null)window.cancelAnimationFrame(previous.frame)
+ const origin=previous?.day===d?previous.values.slice():[0,0,0]
+ const state=dialState={day:d,values:origin.slice(),frame:null}
+ const layers=Array.from(svg.querySelectorAll('[data-ring]'))
+ const active=[]
+ for(const [i,layer] of layers.entries()){
+ const delta=goals[i]-origin[i]
+ if(!motionAllowed()||Math.abs(delta)<.00001){state.values[i]=goals[i];continue}
+ const arc=layer.querySelector('.arc'),tip=layer.querySelector('.tip')
+ const radius=57-16*i,circ=2*Math.PI*radius
+ const duration=delta>0?390+Math.sqrt(delta)*430:315+Math.sqrt(-delta)*300
+ active.push(elapsed=>{
+ const t=Math.min(1,elapsed/duration)
+ // One smooth acceleration, then a short, damped settle near the endpoint.
+ const eased=1-Math.exp(-6.6*t)*(Math.cos(5*t)+1.32*Math.sin(5*t))
+ const value=t===1?goals[i]:Math.min(1,Math.max(0,origin[i]+delta*eased))
+ state.values[i]=value
+ arc.setAttribute('stroke-dasharray',(value*circ)+' '+circ)
+ tip.setAttribute('transform','rotate('+(360*value)+' 66 66)')
+ tip.setAttribute('opacity',Math.min(1,value*45))
+ const pulse=delta>0&&goals[i]===1&&t>.52?Math.sin(Math.PI*(t-.52)/.48):0
+ if(pulse>.001)layer.setAttribute('transform','translate(66 66) scale('+(1+.026*pulse)+') translate(-66 -66)')
+ else layer.removeAttribute('transform')
+ return t<1
+ })
+ }
+ if(!active.length)return
+ let startTime
+ function tick(time){
+ if(state!==dialState)return
+ if(!svg.isConnected){state.frame=null;return}
+ startTime??=time
+ let moving=false
+ for(const update of active)if(update(time-startTime))moving=true
+ state.frame=moving?window.requestAnimationFrame(tick):null
+ }
+ for(const update of active)update(0)
+ state.frame=window.requestAnimationFrame(tick)
 }
