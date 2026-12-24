@@ -70,17 +70,16 @@ function installFeatures(){
  photoList=attemptPhotos
  gallery=attemptGallery
  go=i=>{expandDock();if(i===4)photoScope=0;if(i===6)runIndex=undefined;originalGo(i)}
- const originalRender=render,originalShopping=shopping,originalPantry=pantryView
+ const originalShopping=shopping,originalPantry=pantryView
  shopping=()=>originalShopping().replace('<div class="tabs">','<div class="tabs" data-swipe="range">').replaceAll('cart(this.dataset.k,this.checked)','askPurchase(this.dataset.k,this)').replace('Check a purchase to add the full amount to Pantry.','Check an item to confirm how much you bought.').replace('Buying a different size? Adjust your count in Pantry.','Partial purchases stay on the list until covered.')
  pantryView=()=>{originalPantry();main.innerHTML=main.innerHTML.replace('Purchases add full packs.','Purchases add the quantity you confirmed.')}
  render=()=>{
  nativeHeader()
- if(tab===0){releaseGallery();summaryToday()}
- else if(tab===7){releaseGallery();trainingView()}
- else if(tab===8){releaseGallery();measurementView()}
- else if(tab!==6)originalRender()
- else {releaseGallery();runView()}
  drawDock()
+ releaseGallery()
+ const screen=[summaryToday,schedule,historyView,foodView,gallery,pantryView,runView,trainingView,measurementView][tab]
+ screen()
+ drawMini(dockIndex())
  rememberScreen()
  }
  render()
@@ -148,11 +147,11 @@ function selectSection(i){
 }
 function drawDock(){
  const i=dockIndex(),nav=$('nav'),sub=$('#subnav')
- drawMini(i)
  const faces=destinations.map(([name],j)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width=".65" d="'+dockIcons[j]+'"/></svg>'+name)
  const keys=faces.map((face,j)=>'<button style="--key:'+j+'" '+(j===i?'class="sel" aria-current="page" ':'')+'onclick="selectDock('+j+')">'+face+'</button>').join('')
  // The second strip is visual only. Move it opposite the lens to keep the icons aligned.
  nav.innerHTML=keys+'<span class="lens" aria-hidden="true"><span class="lensStrip">'+faces.map(face=>'<span>'+face+'</span>').join('')+'</span></span>'
+ if(nav.dataset)nav.dataset.dock="ready"
  glideTo(nav,i)
  sub.style?.setProperty('--section',Math.max(0,sectionIndex()))
  sub.style?.setProperty('--parts',destinations[i][2].length||1)
@@ -216,6 +215,7 @@ function bindDockDrag(){
  function beginDrag(p,id){
  const box=nav.getBoundingClientRect()
  blockClick=false
+ dockHeld=true
  drag={id,start:p.clientX,left:box.left+5,width:(box.width-10)/4,top:box.top,bottom:box.bottom}
  }
  function move(p){
@@ -232,6 +232,7 @@ function bindDockDrag(){
  function cancel(){
  if(!drag)return
  drag=null
+ dockHeld=false
  glideTo(nav,dockIndex())
  }
  function end(p,touch){
@@ -239,6 +240,7 @@ function bindDockDrag(){
  move(p)
  const d=drag
  drag=null
+ dockHeld=false
  if(!touch&&!d.moved)return
  blockClick=true
  const to=Math.round(choice(d,p.clientX))
@@ -340,27 +342,39 @@ function enableSwipes(){
  else selectDock(s.i+dir)
  },{passive:false})
 }
-function expandDock(){document.body?.classList?.remove('compact')}
+let dockHeld=false,dockPinned=false,scrollAnchor=0
+function expandDock(pin=false){
+ document.body?.classList?.remove('compact')
+ dockPinned=pin
+ scrollAnchor=window.scrollY||0
+}
 function drawMini(i){
  const d=day(),n=d?count(d):0
  const label=d?'Day '+counterValue(S.days.length)+' · '+counterValue(n)+'/6':'75 Hard'
  const nextTask=d?(names[d.ok.findIndex(v=>!v)]||'Day complete'):'View today'
- $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="openActivity()"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
+ $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock(true)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="openActivity()"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
  animateMini(d,n)
  if(d)animateMeter($('#mini').querySelector?.('.miniDay'),'bottom',S,[S.days.length,n])
  else delete meterHistory.bottom
  paintLiveCard()
 }
 function trackScroll(){
- let anchor=0
+ // A tap on Show tabs overrides momentum until a new scrolling gesture.
+ const release=()=>{if(!dockPinned)return;dockPinned=false;scrollAnchor=window.scrollY||0}
+ document.body?.addEventListener?.('touchstart',release,{passive:true,capture:true})
+ window.addEventListener('wheel',()=>{if(dockPinned)release()},{passive:true})
+ let width=window.innerWidth
+ window.addEventListener('resize',()=>{if(window.innerWidth!==width){width=window.innerWidth;expandDock()}},{passive:true})
  window.addEventListener('scroll',()=>{
- if(modal.open||livePanel?.open)return
  const top=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-window.innerHeight))
- if(top<=48||top<anchor-14){expandDock();anchor=top}
- else if(top>anchor+28){
- if(top>72)document.body.classList.add('compact')
- anchor=top
- }
+ if(modal.open||livePanel?.open||dockHeld||dockPinned){scrollAnchor=top;return}
+ const compact=document.body.classList.contains?.('compact')??document.body.classList.has?.('compact')
+ if(top<=48||compact&&top<scrollAnchor-12)expandDock()
+ else if(compact)scrollAnchor=Math.max(scrollAnchor,top)
+ else if(top>72&&top>scrollAnchor+32){
+ document.body.classList.add('compact')
+ scrollAnchor=top
+ }else scrollAnchor=Math.min(scrollAnchor,top)
  },{passive:true})
 }
 
@@ -644,7 +658,7 @@ function animateMini(d,n){
  if(!el||!window.requestAnimationFrame)return
  const last=miniProgress
  if(last?.frame!=null)window.cancelAnimationFrame(last.frame)
- const from=last?.day===d?last.value:0
+ const from=last && last.day===d?last.value:0
  const state=miniProgress={day:d,value:from,frame:null}
  function set(v){state.value=v;el.setAttribute('stroke-dasharray',(v*2*Math.PI*12/6)+' 76');el.setAttribute('opacity',v>0?1:0)}
  if(!motionAllowed()||n===from){set(n);return}
@@ -691,7 +705,7 @@ function connectWidgets(){
  }
  foodView=()=>{
  oldFood()
- if(tab===3&&foodTab===2)drawMini(dockIndex())
+ if(tab===3&&foodTab===2&&$('#mini').querySelector?.('[data-live=shop]'))paintLiveCard()
  const d=timeline()[view-1]
  if(foodTab===0&&d)animateMeter(main.querySelector?.('.meter'),'nutrition',d,sumStats(view,d),sumStats(view)[0])
  }

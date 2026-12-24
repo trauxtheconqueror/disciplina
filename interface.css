@@ -267,13 +267,25 @@ main:is([data-screen=trainingLog],[data-screen=measurements]) .entry{overflow-wr
 .liveItems{display:grid;gap:8px}
 .liveItems .shelf{display:flex;justify-content:space-between;text-align:left;gap:16px;background:#ffffff10;padding:14px;border-radius:16px}
 .liveItems .shelf b{color:var(--tint)}
-@media(min-width:801px) and (pointer:fine){
- #mini{visibility:visible;opacity:1;transform:translateX(-50%);bottom:20px;display:block}
+/* Give the activity pill its own row and keep the tab hit targets above it. */
+header nav{z-index:10;grid-template-rows:minmax(0,1fr)}
+header nav button:nth-child(n){width:100%;height:100%;touch-action:none}
+header nav button svg,#mini button svg{pointer-events:none;flex:none}
+#mini .miniDay{min-width:0;overflow:hidden}
+#mini .miniDay small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toast{pointer-events:none}
+@media(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none){
+ #mini,.compact #mini{visibility:visible;opacity:1;transform:translateX(-50%);bottom:calc(var(--safe) + 76px);width:min(540px,calc(100% - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)));height:52px;display:block;pointer-events:none}
  #mini button:not(.miniDay){display:none}
- #mini .miniDay{pointer-events:auto;width:100%}
- main{padding-bottom:110px}
+ #mini .miniDay{pointer-events:auto;width:100%;transform:none}
+ main{padding-bottom:calc(158px + var(--safe))}
+ :root{scroll-padding-bottom:calc(152px + var(--safe))}
+ #toast{bottom:calc(146px + var(--safe))}
 }
 .daily .projectedEnd{display:block;margin-top:3px;font-size:11px;font-weight:400;letter-spacing:-.1px;color:#a8a8af;line-height:1.25}
 .daily>.spread:first-child{flex-wrap:wrap;gap:4px}
 .daily .dateStamp{margin-left:auto}
 @media(max-width:375px){.daily .projectedEnd{font-size:10px}.daily h2{font-size:19px}}
+
+/* Hide the legacy menu during unlock. */
+header nav:not([data-dock]){display:none}
