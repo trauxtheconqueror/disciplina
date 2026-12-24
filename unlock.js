@@ -12,7 +12,7 @@ const src=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},k,dat
 if(document.querySelector('#remember').checked)localStorage.setItem(cache,value)
 else localStorage.removeItem(cache)
 document.querySelector('#settings').style.visibility=''
-let script=document.createElement('script');script.textContent=new TextDecoder().decode(src);document.body.append(script);script.remove()
+let script=document.createElement('script');script.textContent=new TextDecoder().decode(src);document.body.append(script);script.remove();installFeatures()
 }catch{error.textContent='Could not unlock. Check your code and connection.'}
 }
 form.onsubmit=e=>{e.preventDefault();open(code.value.trim())}
