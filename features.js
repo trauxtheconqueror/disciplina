@@ -62,7 +62,7 @@ function runView(){
 function installFeatures(){
  browse=daySelector
  $('#settings').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5" stroke-width="3"/></svg>'
- enableSwipes();trackScroll()
+ connectWidgets();enableSwipes();trackScroll()
  const originalGo=go
  photoList=attemptPhotos
  gallery=attemptGallery
@@ -339,7 +339,8 @@ function drawMini(i){
  const d=day(),n=d?count(d):0
  const label=d?'Day '+S.days.length+' · '+n+'/6':'75 Hard'
  const nextTask=d?(names[d.ok.findIndex(v=>!v)]||'Day complete'):'View today'
- $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="selectDock(0)"><i style="--done:'+n*60+'deg"></i><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
+ $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="selectDock(0)"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
+ animateMini(d,n)
 }
 function trackScroll(){
  let anchor=0
@@ -375,10 +376,12 @@ function summaryToday(){
  const action=editing()?btn('Return to Day '+(n+1),'resumeDay()','primary'):S.finished?btn('View final report','go(2)','primary'):pendingDay()?btn('Review day','review()','primary'):day()&&c===6?btn(n===75?'Finish challenge':'Advance to Day '+(n+1),'closeDay()','primary'):day()?'<small>'+icon(12)+(d.date>dateKey()?'Started early · ':'')+'Closes at 3 am</small>':btn('Start challenge','begin()','primary')
  const stats='<section class="box daily"><div class="spread"><h2>Day '+n+' <span>of 75</span></h2><span class="dateStamp">'+pretty(d.date)+'</span></div>'+activityDial(d)+'<div class="dayAction">'+action+'</div></section>'
  const tasks='<section class="box tasks"><div class="spread"><h2>Daily checklist</h2><b>'+c+' of 6</b></div>'+names.map((name,i)=>'<div class="row '+(d.ok[i]?'done':'')+'"><button class="info" onclick="detail('+i+')"><span class="tile">'+icon(i+4)+'</span><span><b>'+name+'</b><small>'+esc(sub[i])+(i<2&&slotMode(d,i)!==activeMode()?' · '+modes[slotMode(d,i)]:'')+'</small></span></button><button class="check" aria-label="Toggle '+name+'" aria-pressed="'+d.ok[i]+'" '+(S.finished?'disabled':'')+' onclick="toggle('+i+')"><i>'+(d.ok[i]?icon(10):'')+'</i></button></div>').join('')+'</section>'
- const waterBox='<section class="box hydration"><div class="spread"><h2>Hydration</h2>'+icon(7)+'</div><div class="water">'+d.water+' <span>/ 128 fl oz</span></div><div class="line"><div style="width:'+d.water/1.28+'%"></div></div><div class="tabs">'+[8,16,24].map(v=>btn('+ '+v+' oz','water('+v+')','soft')).join('')+'</div><small>Follow your clinician’s fluid guidance.</small></section>'
+ const waterBox=hydrationBox(d)
  const calendar='<section class="box"><div class="spread"><h2>Challenge progress</h2><span class="mint">'+Math.floor(total*100/75)+'%</span></div>'+dayGrid()+'<div class="spread muted"><span>'+total+' days complete</span><span>75 days</span></div></section>'
  main.innerHTML='<div class="todayLayout"><div>'+stats+(editing()?'<p class="space muted">Editing an earlier day. Later entries are preserved.</p>':'')+tasks+'</div><aside>'+waterBox+'<section class="box shortcuts">'+btn(icon(5)+'<span>'+esc(modes[activeMode()])+'</span>','go(1)','linkRow')+btn(icon(4)+'<span>Gym check-in</span>','gym()','linkRow')+'</section>'+calendar+(n>1?btn('Go back to Day '+(n-1),'backDay()'):'')+'</aside></div>'
  animateDial(d)
+ paintGrid()
+ animateMeter(main.querySelector?.(".hydration"),"water",d,[d.water],128)
 }
 function daySelector(){
  const current=S.days.length||1
@@ -436,4 +439,203 @@ function animateDial(d){
  }
  for(const update of active)update(0)
  state.frame=window.requestAnimationFrame(tick)
+}
+
+// Grid images never leave the device. Keep only small, current-attempt thumbnails in memory.
+const dayThumbs=new WeakMap()
+async function dayThumb(d){
+ const id=d.photo,stamp=d.stamp?.[5],old=dayThumbs.get(d)
+ if(old&&old.id===id&&old.stamp===stamp)return old.job
+ const job=(async()=>{
+ const file=await db(id)
+ if(!file)return ''
+ const img=await createImageBitmap(file)
+ try{
+ const size=Math.min(img.width,img.height),c=document.createElement('canvas')
+ c.width=c.height=144
+ c.getContext('2d').drawImage(img,(img.width-size)/2,(img.height-size)/2,size,size,0,0,144,144)
+ return c.toDataURL('image/jpeg',.82)
+ }finally{img.close?.()}
+ })()
+ dayThumbs.set(d,{id,stamp,job})
+ return job
+}
+async function paintGrid(){
+ const grid=main.querySelector?.('.grid')
+ if(!grid?.isConnected)return
+ const days=timeline(),cells=Array.from(grid.querySelectorAll('button'))
+ async function worker(){
+ while(cells.length&&grid.isConnected){
+ const cell=cells.pop(),n=Number(cell.textContent),d=days[n-1]
+ if(!d?.photo)continue
+ try{
+ const src=await dayThumb(d)
+ if(!src||!cell.isConnected)continue
+ const img=document.createElement('img'),num=document.createElement('span')
+ img.alt='';img.src=src;num.textContent=n
+ cell.replaceChildren(img,num);cell.classList.add('hasPicture')
+ }catch{dayThumbs.delete(d)}
+ }
+ }
+ await Promise.all([worker(),worker()])
+}
+let peekURL
+function clearPeekImage(){if(peekURL)URL.revokeObjectURL(peekURL);peekURL=null}
+async function showPeekImage(n){
+ const d=timeline()[n-1],tabs=modal.querySelector?.('.peek .tabs')
+ if(!d?.photo||!tabs)return
+ const img=document.createElement('img')
+ img.alt='Progress photo for Day '+n;img.className='peekImage'
+ tabs.after(img)
+ try{
+ const blob=await db(d.photo)
+ if(!img.isConnected)return
+ if(!blob)throw Error()
+ img.src=peekURL=URL.createObjectURL(blob)
+ }catch{img.remove()}
+}
+function counterValue(value){return '<bdi class="rolling" data-value="'+value+'">'+value+'</bdi>'}
+const meterHistory={}
+function animateMeter(container,key,d,values,goal){
+ if(!container||!d)return
+ const old=meterHistory[key]
+ meterHistory[key]={day:d,values}
+ if(old?.day!==d||!motionAllowed())return
+ const line=container.querySelector('.line div')
+ const duration=540,easing='cubic-bezier(.2,.82,.28,1.06)'
+ if(line?.animate&&old.values[0]!==values[0]){
+ const pct=v=>Math.min(100,100*v/goal)+'%'
+ line.animate([{width:pct(old.values[0])},{width:pct(values[0])}],{duration,easing})
+ }
+ container.querySelectorAll('.rolling').forEach((el,i)=>{
+ const a=old.values[i],b=values[i]
+ if(a===b||!el.animate)return
+ const reel=document.createElement('bdi'),dir=b>a?1:-1
+ const steps=Math.min(7,Math.ceil(Math.abs(b-a)))
+ reel.className='reel'
+ for(let j=0;j<=steps;j++){
+ const k=dir>0?j:steps-j
+ const v=document.createElement('bdi')
+ v.textContent=k===steps?b:k===0?a:Math.round(a+(b-a)*k/steps)
+ reel.append(v)
+ }
+ el.setAttribute('aria-label',String(b));reel.setAttribute('aria-hidden','true')
+ el.replaceChildren(reel)
+ const frames=[{transform:'translateY(0)'},{transform:'translateY(-'+steps+'em)'}]
+ const animation=reel.animate(dir>0?frames:frames.reverse(),{duration:duration+i*35,easing:'cubic-bezier(.22,.78,.29,1.035)',fill:'both'})
+ animation.onfinish=()=>{el.textContent=b;animation.cancel()}
+ })
+}
+function hydrationBox(d){
+ const excess=Math.round((d.water-128)*10)/10
+ const row=sign=>'<div class="tabs">'+[8,16,24].map(v=>'<button class="soft" '+(sign<0&&!d.water?'disabled':'')+' onclick="water('+(sign*v)+')">'+(sign<0?'−':'+')+v+' oz</button>').join('')+'</div>'
+ return '<section class="box hydration"><div class="spread"><h2>Hydration</h2><button class="tinyReset" onclick="resetWater()" '+(!d.water?'disabled':'')+'>Reset</button></div><button class="water amountEdit" onclick="detail(3)" aria-label="Edit water, '+d.water+' fluid ounces">'+counterValue(d.water)+' <span>/ 128 fl oz</span></button><div class="line"><div style="width:'+Math.min(100,d.water/1.28)+'%"></div></div><small class="excess">'+(excess>0?excess+' fl oz over goal':excess===0?'Goal reached':'Tap the total to edit')+'</small>'+row(1)+row(-1)+'<small>Follow your clinician’s fluid guidance.</small></section>'
+}
+function updateWater(v,absolute=false){
+ if(!active())return
+ const d=day(),raw=absolute?v:Math.max(0,d.water+v),amount=Math.round(raw*10)/10
+ if(!Number.isFinite(amount)||amount<0)return msg('Enter a nonnegative amount')
+ if(amount>=128&&d.water<128)d.before=d.water
+ d.water=amount;d.ok[3]=amount>=128;d.stamp[3]=d.ok[3]?(d.stamp[3]||Date.now()):null
+ redraw()
+}
+function resetWater(){
+ if(day()?.water&&confirm('Reset this day’s water to 0 fl oz and clear its checkmark?'))water(0,true)
+}
+function servingCount(d,j){return d?.meals[j]?(d.servings?.[j]||1):0}
+function redrawNutrition(){
+ save()
+ if(tab===3)foodView()
+ else detail(2)
+}
+function removeMealLog(d,j){
+ const id=d.usage?.[j]
+ if(ledger().events.some(e=>e.kind==='meal'&&e.id===id))dropEvent(id)
+ if(d.usage)delete d.usage[j]
+ if(d.servings)delete d.servings[j]
+ if(d.legacyMeals)d.legacyMeals[j]=null
+ d.meals[j]=false
+}
+function adjustServing(j,delta){
+ if(!active())return
+ const d=day(),id=d.usage?.[j],e=ledger().events.find(x=>x.kind==='meal'&&x.id===id)
+ if(!d.meals[j]||!e)return
+ const q=servingCount(d,j)+delta
+ if(q<=0)removeMealLog(d,j)
+ else{
+ d.servings??={};d.servings[j]=q
+ e.items=Object.fromEntries(Object.entries(menus[mealIds(S.days.length)[j]]).map(([k,v])=>[k,-q*v]))
+ }
+ redrawNutrition()
+}
+function resetNutrition(){
+ if(!active())return
+ const d=day()
+ if(!confirm('Clear all meals logged for this day and reverse their pantry deductions? The diet checklist is separate.'))return
+ d.meals.forEach((yes,j)=>{if(yes)removeMealLog(d,j)})
+ redrawNutrition()
+}
+function nutritionBox(n,d){
+ const total=sumStats(n),logged=d?sumStats(n,d):total
+ const reset=d&&d===day()&&!S.finished&&d.meals.some(Boolean)?btn('Reset','resetNutrition()','tinyReset'):''
+ return '<section class="box meter"><div class="spread"><div class="cap">'+(d?'Logged · Day '+n:'Preview only')+'</div>'+reset+'</div><div class="water">'+counterValue(logged[0])+' <span>'+(d?'/ '+total[0]+' kcal':'kcal planned')+'</span></div><div class="line"><div style="width:'+(d?Math.min(100,100*logged[0]/total[0]):0)+'%"></div></div>'+(logged[0]>total[0]?'<small>'+(logged[0]-total[0])+' kcal over plan</small>':'')+'<div class="macro">'+['Protein','Carbs','Fat'].map((label,i)=>'<div><small>'+label+'</small><b>'+counterValue(logged[i+1])+(d?' / '+total[i+1]:'')+' g</b></div>').join('')+'</div><small>Estimated from recipe portions. Adjust logged meals by half a serving.</small></section>'
+}
+function servingRows(p,d,n=S.days.length||1){
+ const log=timeline()[n-1]
+ return mealIds(n).map((id,j)=>{
+ const q=servingCount(log,j),adjust=d&&q&&d.usage?.[j]!=null
+ const controls=adjust?'<div class="portions"><button aria-label="Remove half a serving" onclick="adjustServing('+j+',-.5)">−</button><b>'+q+(q===1?' serving':' servings')+'</b><button aria-label="Add half a serving" onclick="adjustServing('+j+',.5)">+</button></div>':''
+ return '<div class="entry"><b>'+slots[j]+'</b><p>'+esc(foodNames[id])+'</p>'+nutritionLine(id)+(q!==1&&q>0?'<small>Per serving · '+q+' logged</small>':'')+controls+(d?btn(q?'✓ Logged · Undo':'Log meal','meal('+j+')',q?'primary':'soft'):q?'<small>✓ Logged</small>':'')+'</div>'
+ }).join('')
+}
+let miniProgress
+function animateMini(d,n){
+ const el=$('#mini').querySelector?.('.miniArc')
+ if(!el||!window.requestAnimationFrame)return
+ const last=miniProgress
+ if(last?.frame!=null)window.cancelAnimationFrame(last.frame)
+ const from=last?.day===d?last.value:0
+ const state=miniProgress={day:d,value:from,frame:null}
+ function set(v){state.value=v;el.setAttribute('stroke-dasharray',(v*2*Math.PI*12/6)+' 76');el.setAttribute('opacity',v>0?1:0)}
+ if(!motionAllowed()||n===from){set(n);return}
+ const duration=n>from?390+Math.sqrt((n-from)/6)*430:315+Math.sqrt((from-n)/6)*300
+ let start
+ function step(t){
+ if(state!==miniProgress||!el.isConnected)return
+ start??=t
+ const u=Math.min(1,(t-start)/duration)
+ set(u===1?n:Math.max(0,Math.min(6,from+(n-from)*(1-Math.exp(-6.6*u)*(Math.cos(5*u)+1.32*Math.sin(5*u))))))
+ if(u<1)state.frame=window.requestAnimationFrame(step)
+ else if(n===6)el.parentElement.animate?.([{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:260})
+ }
+ set(from);state.frame=window.requestAnimationFrame(step)
+}
+function connectWidgets(){
+ const oldPeek=peekDay,oldClose=modal.onclose,oldDetail=detail,oldFood=foodView,oldMeal=meal,oldSum=sumStats
+ modal.onclose=()=>{clearPeekImage();oldClose?.()}
+ peekDay=n=>{clearPeekImage();oldPeek(n);showPeekImage(n)}
+ water=updateWater
+ detail=i=>{
+ oldDetail(i)
+ if(i===3){
+ const input=modal.querySelector?.('#oz')
+ if(input){input.removeAttribute('max');input.step='0.1';input.inputMode='decimal';input.parentNode.firstChild.textContent='Logged fl oz'}
+ }
+ if(i===2&&day())animateMeter(modal.querySelector?.('.meter'),'nutrition',day(),sumStats(S.days.length,day()),sumStats(S.days.length)[0])
+ }
+ sumStats=(n,d)=>{
+ if(!d?.servings)return oldSum(n,d)
+ return mealIds(n).reduce((a,id,j)=>stats(id).map((v,i)=>a[i]+v*servingCount(d,j)),[0,0,0,0]).map(Math.round)
+ }
+ counter=nutritionBox;meals=servingRows
+ meal=j=>{
+ const d=day()
+ if(d?.meals[j]&&d.servings?.[j]&&active()){removeMealLog(d,j);redrawNutrition();return}
+ oldMeal(j)
+ }
+ foodView=()=>{
+ oldFood()
+ const d=timeline()[view-1]
+ if(foodTab===0&&d)animateMeter(main.querySelector?.('.meter'),'nutrition',d,sumStats(view,d),sumStats(view)[0])
+ }
 }

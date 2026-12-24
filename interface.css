@@ -205,3 +205,23 @@ body:has(.unlockCard) #settings{display:none}
 @media(min-width:801px){.dayPicker{max-width:490px;margin-inline:auto}.todayLayout .dailyStats{justify-content:space-evenly}.unlockCard{margin-top:64px}}
 @media(max-width:360px){.grid{grid-template-columns:repeat(6,minmax(0,1fr))}.dayPicker button:not(.todayKey){width:40px}.dayPicker select{padding-inline:3px}.dayPicker .todayKey{font-size:14px}}
 .daily .dayAction{min-height:44px;display:grid;align-items:center}.dailyStats>svg{overflow:visible}
+.grid button.hasPicture{position:relative;overflow:hidden;background:#141417;isolation:isolate}
+.hasPicture img,.hasPicture:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.hasPicture:before{content:"";z-index:1;background:linear-gradient(transparent 18%,#000c)}
+.hasPicture span{position:relative;z-index:2;color:white;align-self:flex-end;margin:0 0 3px;text-shadow:0 1px 3px black;font-weight:650}
+.hasPicture.past:after{content:"";position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 3px #000}
+.peekImage{width:100%;max-height:42dvh;object-fit:contain;display:block;border-radius:15px;background:black;margin-bottom:15px}
+.tinyReset{font-size:14px;color:var(--fade);min-height:40px;margin:-7px -6px -7px 0;padding:6px 10px}
+.amountEdit{display:block;min-height:44px;padding:0;margin:10px 0;text-align:left}
+.hydration .tabs{margin:7px 0;flex-wrap:nowrap}
+.hydration .tabs+.tabs button{color:#c1c1cc;background:#ffffff0b}
+.hydration .line{height:9px}
+.hydration .line div{background:linear-gradient(90deg,#00b8ed,#54fffa)}
+.excess{margin-bottom:13px}
+.rolling{display:inline-block;height:1em;line-height:1;overflow:hidden;vertical-align:-.055em;font-variant-numeric:tabular-nums}
+.reel,.reel bdi{display:block;line-height:1;text-align:right}
+.reel bdi{height:1em}
+.portions{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:8px 0 12px}
+.portions b{font-size:15px;white-space:nowrap}
+.foodlayout .entry .portions button,.portions button{width:50px;font-size:22px;background:#ffffff12;border-radius:22px}
+#mini .miniDay svg.miniGauge{display:block;flex:none;width:30px;height:30px}
