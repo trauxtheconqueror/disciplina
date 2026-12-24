@@ -7,3 +7,11 @@ button,input,textarea,select{font:inherit;color:inherit}button{background:none;c
 @media(max-width:800px){.pair{grid-template-columns:1fr}nav{gap:0}nav button{padding:7px 0;flex:1;font-size:clamp(12px,3.5vw,14px);min-width:0}.album{gap:10px}.thumb small{font-size:12px}.tabs button{padding:8px 4px;font-size:14px}.portrait{padding:12px}.hero .flex:last-child{flex-wrap:wrap}}
 .foodlayout{display:grid;gap:18px;grid-template-columns:minmax(280px,1fr) 1.7fr;align-items:start}.foodlayout>.box{margin:0}.meter{position:sticky;top:14px}.macro{display:flex;gap:8px;justify-content:space-between;margin:16px 0;font-size:14px;flex-wrap:wrap}.macro small{margin-bottom:4px}.buy{display:grid;grid-template-columns:24px 1fr auto;align-items:center;gap:10px;min-height:48px;margin:0;border-bottom:1px solid var(--line)}.buy input{height:21px;width:21px;accent-color:var(--mint)}.buy:has(:checked) span{text-decoration:line-through;color:var(--fade)}.buy b,.portion b{white-space:nowrap;font-size:14px;color:var(--mint)}.portion{padding:7px 0;border-bottom:1px solid var(--line)}.nutri{margin:8px 0 13px;color:#b7dcd2}.entry li{padding:4px 0}.entry summary{padding:8px 0}.foodtabs{margin-bottom:18px}.upload input{padding:8px;font-size:14px}dialog .meter{position:static;margin-bottom:14px}.entry ol{padding-left:22px}
 @media(max-width:800px){.foodlayout{grid-template-columns:1fr}.meter{position:static}.foodtabs button{font-size:15px;padding:10px 4px}.foodlayout .entry p{margin:6px 0}.foodlayout .entry button{width:100%}}
+.grid{grid-template-columns:repeat(auto-fit,minmax(30px,1fr));gap:5px;margin:15px 0;max-width:none}
+.grid button{padding:0;min-height:33px;background:#253235;color:#e0ebed;border-radius:7px;font-size:13px;font-variant-numeric:tabular-nums}
+.grid button.recorded{background:#284742}
+.grid button.past{background:var(--mint);color:#0d2921;font-weight:600}
+.grid button.now{outline:2px solid var(--mint);outline-offset:1px}
+.grid button:hover,.grid button:focus-visible{background:#d4ffef;color:#0d2921}
+.peek .dish{margin:10px 0}.peek summary small{padding-left:18px}.peek .entry{overflow-wrap:anywhere}
+@media(pointer:coarse){.grid{grid-template-columns:repeat(auto-fit,minmax(38px,1fr))}.grid button{min-height:44px;font-size:14px}}
