@@ -295,5 +295,8 @@ header nav:not([data-dock]){display:none}
 #mini .miniDay,#liveSheet :is(.liveGrip,.liveEmblem,h1,#liveClock,.dailyStats){
  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
 }
-#liveSheet.scrubbing{will-change:transform;overflow:hidden}
+#liveSheet.scrubbing{will-change:transform,clip-path;overflow:hidden;border-radius:0}
 #liveSheet .liveGrip{position:sticky;top:0;z-index:1;background:linear-gradient(#19191bef,transparent)}
+
+#liveSheet.scrubbing .liveEmblem{transform-origin:center}
+body:has(#liveSheet[open]) #mini .miniDay{opacity:0;transition:none}

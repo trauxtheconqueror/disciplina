@@ -1004,25 +1004,85 @@ function fillActivity(){
  livePanel.dataset.kind=liveKind
  liveTimerTick()
 }
-// Both endpoints are measured on each gesture, including the compact dock.
-let sheetDrag=null,ignoreSheetClickUntil=0
+// Reveal a full-size surface through a rounded aperture. Its top tracks the finger.
+let sheetDrag=null,ignoreSheetClickUntil=0,panelLayers=[],panelAnimations=[],panelRange
+function phase(p,a,b){
+ const t=Math.min(1,Math.max(0,(p-a)/(b-a)))
+ return t*t*(3-2*t)
+}
 function panelFrame(a,b,p){
- const q=1-p,dx=a.left+a.width/2-b.left-b.width/2,dy=a.top+a.height/2-b.top-b.height/2
- const x=p+q*a.width/b.width,y=p+q*a.height/b.height
- const r=q*a.height/2+p*32
- return {transform:'translate3d('+dx*q+'px,'+dy*q+'px,0) scale('+x+','+y+')',borderRadius:r/x+'px / '+r/y+'px',opacity:.72+.28*p}
+ const y=(a.top-b.top)*(1-p)
+ const side=1-phase(p,0,.76)
+ const left=Math.max(0,a.left-b.left)*side,right=Math.max(0,b.left+b.width-a.left-a.width)*side
+ const bottom=Math.max(0,b.height-a.height)*(1-p)
+ const r=a.height/2+(32-a.height/2)*phase(p,0,.55)
+ const foot=r*(1-phase(p,.66,1))
+ return {transform:'translate3d(0,'+y+'px,0)',clipPath:'inset(0px '+right+'px '+bottom+'px '+left+'px round '+r+'px '+r+'px '+foot+'px '+foot+'px)',opacity:phase(p,0,.17),'--shade':String(phase(p,0,.97))}
 }
 function showPanel(){
  liveOrigin=$('#mini .miniDay').getBoundingClientRect()
  fillActivity()
  livePanel.showModal()
 }
+function mapPanel(box){
+ const a=liveOrigin,pill=$('#mini .miniDay')
+ panelLayers=[]
+ const layer=(el,frame)=>{if(el?.style&&el.animate)panelLayers.push({el,frame})}
+ const rise=(start,end,distance)=>p=>{
+ const t=phase(p,start,end)
+ return {opacity:t,transform:'translate3d(0,'+distance*(1-t)+'px,0)'}
+ }
+ // Let the real bar travel into the glass before the expanded labels take over.
+ layer(pill,p=>({opacity:1-phase(p,0,.16),translate:'0px '+((box.top-a.top)*Math.min(.16,p))+'px'}))
+ layer(livePanel.querySelector('.liveGrip'),rise(.15,.48,-9))
+ const emblem=livePanel.querySelector('.liveEmblem')
+ const ring=pill.querySelector?.('.miniGauge')?.getBoundingClientRect()
+ const target=emblem?.getBoundingClientRect?.()
+ if(target){
+ const dx=(ring?ring.left+ring.width/2:a.left+32)-target.left-target.width/2
+ const dy=a.height/2-(target.top-box.top+target.height/2)
+ layer(emblem,p=>{
+ const t=phase(p,.025,.63)
+ return {opacity:phase(p,.025,.21),transform:'translate3d('+dx*(1-t)+'px,'+dy*(1-t)+'px,0) scale(' +(.46+.54*t)+')'}
+ })
+ }
+ layer(livePanel.querySelector('.liveBody h1'),rise(.18,.57,16))
+ const controls=livePanel.querySelectorAll?.('.liveBody > :not(h1):not(.liveEmblem)')||[]
+ Array.from(controls).forEach((el,i)=>{
+ const delay=Math.min(i,4)*.055
+ layer(el,rise(.26+delay,.72+delay,22+Math.min(i,4)*3))
+ })
+ panelLayers.push({el:livePanel,frame:p=>panelFrame(a,box,p)})
+}
+function scrubPanel(p){
+ for(const {el,frame} of panelLayers){
+ for(const [key,value] of Object.entries(frame(p))){
+ if(key==='--shade')el.style.setProperty(key,value)
+ else el.style[key]=value
+ }
+ }
+}
+function clearScrub(){
+ for(const {el,frame} of panelLayers){
+ for(const key of Object.keys(frame(1)))el.style?.removeProperty(key==='clipPath'?'clip-path':key)
+ }
+}
+function interruptPanel(){
+ if(!liveMotion)return 1
+ const t=liveMotion.effect?.getComputedTiming?.().progress??1
+ const p=panelRange[0]+(panelRange[1]-panelRange[0])*t
+ liveMotion=null
+ for(const animation of panelAnimations)animation.cancel()
+ panelAnimations=[]
+ return p
+}
 function settlePanel(open,from,after){
  const end=open?1:0
  liveClosing=!open
  const finish=()=>{
  liveMotion=null
- livePanel.style?.removeProperty('--shade')
+ panelAnimations=[];panelLayers=[]
+ livePanel.classList?.remove('scrubbing')
  if(!open){
  livePanel.close();liveClosing=false;livePanel.innerHTML=''
  if(typeof after==='function')after()
@@ -1030,17 +1090,16 @@ function settlePanel(open,from,after){
  }
  const b=livePanel.getBoundingClientRect()
  if(!livePanel.animate||!motionAllowed()||Math.abs(end-from)<.001||!b.height||!b.width)return finish()
- const duration=Math.round(145+Math.abs(end-from)*(open?285:165))
- const timing={duration,easing:open?'cubic-bezier(.18,.84,.26,1.035)':'cubic-bezier(.36,0,.24,1)'}
- const stops=[from,end]
- const body=livePanel.querySelector('.liveBody')
- const fade=body.animate(stops.map(p=>({opacity:panelContent(p)})),timing)
- const shade=livePanel.animate(stops.map(p=>({'--shade':String(p)})),timing)
- const motion=liveMotion=livePanel.animate(stops.map(p=>panelFrame(liveOrigin,b,p)),timing)
+ livePanel.classList?.add('scrubbing')
+ mapPanel(b)
+ const duration=Math.round(165+Math.abs(end-from)*(open?330:235))
+ const timing={duration,easing:open?'cubic-bezier(.20,.79,.23,1)':'cubic-bezier(.32,0,.22,1)'}
+ const stops=Array.from({length:31},(_,i)=>i===30?end:from+(end-from)*i/30)
+ panelRange=[from,end]
+ panelAnimations=panelLayers.map(({el,frame})=>el.animate(stops.map(frame),timing))
+ const motion=liveMotion=panelAnimations.at(-1)
  motion.onfinish=()=>{if(liveMotion===motion)finish()}
- motion.oncancel=()=>{fade?.cancel();shade?.cancel()}
 }
-function panelContent(p){return Math.max(0,Math.min(1,(p-.12)/.62))}
 function openActivity(){
  if(!livePanel||livePanel.open)return
  showPanel()
@@ -1048,9 +1107,9 @@ function openActivity(){
 }
 function closeActivity(after){
  if(!livePanel?.open||liveClosing||sheetDrag?.moving)return
- liveMotion?.cancel()
+ const from=interruptPanel()
  liveOrigin=$('#mini .miniDay').getBoundingClientRect()
- settlePanel(false,1,after)
+ settlePanel(false,from,after)
 }
 function installActivity(){
  livePanel=$('#liveSheet')
@@ -1075,22 +1134,21 @@ function installActivity(){
  if(Math.abs(dy)<6&&Math.abs(e.clientX-g.x)<6)return
  if(Math.abs(dy)<Math.abs(e.clientX-g.x)*1.25||(g.down?dy<0:dy>0)){sheetDrag=null;return}
  g.moving=true
- if(g.down){liveMotion?.cancel();liveOrigin=$('#mini .miniDay').getBoundingClientRect()}
+ g.start=0
+ if(g.down){g.start=interruptPanel();liveOrigin=$('#mini .miniDay').getBoundingClientRect()}
  else showPanel()
  g.box=livePanel.getBoundingClientRect()
  g.travel=Math.max(100,liveOrigin.top-g.box.top)
- g.body=livePanel.querySelector('.liveBody')
+ mapPanel(g.box)
  livePanel.classList.add('scrubbing')
  if(livePanel.hasPointerCapture&&!livePanel.hasPointerCapture(g.id))try{livePanel.setPointerCapture(g.id)}catch{}
  }
  if(e.cancelable)e.preventDefault()
  const dt=e.timeStamp-g.time
  if(dt>0){g.speed=(e.clientY-g.last)/dt;g.last=e.clientY;g.time=e.timeStamp}
- g.p=Math.max(0,Math.min(1,Number(g.down)-dy/g.travel))
+ g.p=Math.max(0,Math.min(1,g.start-dy/g.travel))
  if(!motionAllowed())return
- Object.assign(livePanel.style,panelFrame(liveOrigin,g.box,g.p))
- livePanel.style.setProperty('--shade',g.p)
- g.body.style.opacity=panelContent(g.p)
+ scrubPanel(g.p)
  }
  function end(e){
  const g=sheetDrag
@@ -1101,9 +1159,7 @@ function installActivity(){
  const travel=(g.down?1:-1)*(e.clientY-g.y)
  const speed=e.timeStamp-g.time<100?(g.down?1:-1)*g.speed:0
  const commit=e.type==='pointerup'&&travel>12&&(speed>.52||speed>-.4&&travel>Math.min(125,g.travel*.38))
- livePanel.classList.remove('scrubbing')
- for(const prop of ['transform','border-radius','opacity','--shade'])livePanel.style.removeProperty(prop)
- g.body.style.removeProperty('opacity')
+ clearScrub()
  settlePanel(commit?!g.down:g.down,g.p)
  }
  mini.addEventListener('pointerdown',begin)
