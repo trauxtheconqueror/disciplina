@@ -15,3 +15,5 @@ button,input,textarea,select{font:inherit;color:inherit}button{background:none;c
 .grid button:hover,.grid button:focus-visible{background:#d4ffef;color:#0d2921}
 .peek .dish{margin:10px 0}.peek summary small{padding-left:18px}.peek .entry{overflow-wrap:anywhere}
 @media(pointer:coarse){.grid{grid-template-columns:repeat(auto-fit,minmax(38px,1fr))}.grid button{min-height:44px;font-size:14px}}
+.shopline{padding:8px 0 12px;border-bottom:1px solid var(--line)}.shopline .buy{border:0;min-height:38px}.shopline small{margin:0 0 0 34px;font-size:13px}.shopline .buy b{white-space:normal;text-align:right;max-width:150px}.stock{display:flex;align-items:center;justify-content:space-between;gap:12px}.stock input{width:96px;flex:none}
+@media(max-width:480px){.shopline .buy{grid-template-columns:24px 1fr;row-gap:0}.shopline .buy b{grid-column:2;text-align:left;max-width:none}.shopline .buy input{grid-row:span 2}}
