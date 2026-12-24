@@ -999,7 +999,7 @@ function liveButtons(){
 }
 function fillActivity(){
  const card=getLiveCard(),title=card?.[1]||('Day '+(S.days.length||1)),symbol=card?.[3]??0
- livePanel.innerHTML='<div class="liveGrip"><button type="button" class="sheetHandle" aria-label="Collapse activity" onclick="closeActivity()"></button><span>DISCIPLINA</span></div><div class="liveBody"><div class="liveEmblem">'+icon(symbol)+'</div><h1>'+esc(title)+'</h1>'+liveButtons()+'</div>'
+ livePanel.innerHTML='<div class="liveGrip"><button type="button" class="sheetHandle" aria-label="Collapse activity" onclick="closeActivity()"></button><span>ARES</span></div><div class="liveBody"><div class="liveEmblem">'+icon(symbol)+'</div><h1>'+esc(title)+'</h1>'+liveButtons()+'</div>'
  livePanel.scrollTop=0
  livePanel.dataset.kind=liveKind
  liveTimerTick()
