@@ -60,17 +60,18 @@ function runView(){
  main.innerHTML='<div class="spread space"><h2>Run the Date</h2>'+btn(today<'2027'?'Start date':today>'2027-12-31'?'Final date':'Today','showRun(runToday().i)','soft')+'</div><section class="hero"><div class="cap">'+pretty(r.key)+'</div><h1>'+miles(r.target)+' <span>miles</span></h1><div class="flex">'+action+'</div></section><div class="cols"><section class="box"><div class="spread"><select aria-label="Month" onchange="runMonth(+this.value)">'+monthNames.map((name,i)=>'<option value="'+i+'" '+(r.month===i?'selected':'')+'>'+name+'</option>').join('')+'</select><b class="mint">'+monthDone.length+' / '+rows.length+' days</b></div><p class="space">'+miles(runSum(monthDone))+' / '+miles(runSum(rows))+' mi</p><div class="runGrid">'+[...'SMTWTFS'].map(s=>'<small>'+s+'</small>').join('')+'<span style="display:contents"></span>'+'<i></i>'.repeat(new Date(rows[0].key).getUTCDay())+days+'</div><small class="space">Tap a date to preview its target or correct a past run.</small></section><aside class="box"><h2>2027 progress</h2><p class="space mint">'+all.length+' / 365 days</p><div class="line"><div style="width:'+100*all.length/365+'%"></div></div><b>'+miles(runSum(all))+' / '+miles(runSum(runDates))+' mi</b><small class="space">Each completed date counts once at its target mileage. Your run log stays on this device across 75 Hard attempts.</small></aside></div>'
 }
 function installFeatures(){
+ enableSwipes();trackScroll()
  const originalGo=go
  photoList=attemptPhotos
  gallery=attemptGallery
- go=i=>{if(i===4)photoScope=0;if(i===6)runIndex=undefined;originalGo(i)}
+ go=i=>{expandDock();if(i===4)photoScope=0;if(i===6)runIndex=undefined;originalGo(i)}
  const originalRender=render,originalShopping=shopping,originalPantry=pantryView
  shopping=()=>originalShopping().replaceAll('cart(this.dataset.k,this.checked)','askPurchase(this.dataset.k,this)').replace('Check a purchase to add the full amount to Pantry.','Check an item to confirm how much you bought.').replace('Buying a different size? Adjust your count in Pantry.','Partial purchases stay on the list until covered.')
  pantryView=()=>{originalPantry();main.innerHTML=main.innerHTML.replace('Purchases add full packs.','Purchases add the quantity you confirmed.')}
  render=()=>{
  if(tab!==6)originalRender()
  else {releaseGallery();runView()}
- $('nav').innerHTML=[0,1,6,3,5,4,2].map(i=>btn(icon([0,5,2,6,9,13,1][i])+['Today','Workout','History','Meal','Photos','Pantry','<span class="runLabel">Run the Date</span>'][i],'go('+i+')',tab===i?'sel':'')).join('')
+ drawDock()
  }
  render()
 }
@@ -107,3 +108,84 @@ if(single){let el=$('#picture'),x,y;loadPic(el,p)
 el.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY}
 el.ontouchend=e=>{let t=e.changedTouches[0],dx=x-t.clientX;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(y-t.clientY))movePhoto(Math.sign(dx))}}
 else photos.forEach((p,i)=>loadPic($('#pic'+i),p))}
+
+const destinations=[
+ ['Today',0,[]],
+ ['Training',1,[['Workouts',1],['Run the Date',6]]],
+ ['Nutrition',3,[['Meals',3,0],['Recipes',3,1],['Groceries',3,2],['Pantry',5]]],
+ ['Progress',4,[['Photos',4],['History',2]]]
+]
+const dockIcons=[
+ 'M2 10.7Q2 10 3 9L10.6 2.7Q12 1.5 13.4 2.7L21 9Q22 10 22 10.7V20Q22 22 20 22H15V15H9V22H4Q2 22 2 20Z',
+ 'M2 9h2v6H2zM5 5h3v14H5zM9 10.5h6v3H9zM16 5h3v14h-3zM20 9h2v6h-2z',
+ 'M4 2h1v6h1.7V2H8v6h1.7V2H11v7q0 2-2.3 3v9a1.4 1.4 0 0 1-2.8 0v-9Q4 11 4 9ZM19 2q-5 1-5 11h3v8a1.4 1.4 0 0 0 2.8 0V3q0-1-.8-1',
+ 'M3 14q0-1 1-1h2q1 0 1 1v7H3zM10 9q0-1 1-1h2q1 0 1 1v12h-4zM17 4q0-1 1-1h2q1 0 1 1v17h-4z'
+]
+function dockIndex(){return [0,1,3,2,3,2,1][tab]}
+function selectDock(i){
+ const dest=destinations[i]
+ if(!dest)return
+ if(i===2)foodTab=0
+ go(dest[1])
+}
+function selectSection(i){
+ const [,target,food]=destinations[dockIndex()][2][i]
+ if(target===3)foodTab=food
+ if(target===3&&tab===3){render();scrollTo(0,0)}
+ else go(target)
+}
+function drawDock(){
+ const i=dockIndex(),nav=$('nav'),sub=$('#subnav')
+ drawMini(i)
+ nav.innerHTML=destinations.map(([name],j)=>'<button '+(j===i?'class="sel" aria-current="page" ':'')+'onclick="selectDock('+j+')"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width=".65" d="'+dockIcons[j]+'"/></svg>'+name+'</button>').join('')
+ nav.style?.setProperty('--slot',i)
+ sub.innerHTML=destinations[i][2].map(([name,t,f],j)=>'<button aria-pressed="'+(t===tab&&(f===undefined||f===foodTab))+'" onclick="selectSection('+j+')">'+name+'</button>').join('')
+}
+function enableSwipes(){
+ let start
+ const reset=()=>{start=null}
+ document.addEventListener('touchstart',e=>{
+ reset()
+ if(e.touches.length!==1||modal.open||tab===4&&single)return
+ const {clientX:x,clientY:y}=e.touches[0]
+ if(x<32||x>window.innerWidth-32||e.target.closest('input,select,textarea,video,dialog,a,[contenteditable],.portrait'))return
+ start={x,y,i:dockIndex(),at:e.timeStamp}
+ },{passive:true})
+ document.addEventListener('touchmove',e=>{
+ if(!start)return
+ const p=e.touches[0]
+ if(e.touches.length!==1||Math.abs(p.clientY-start.y)>42)reset()
+ },{passive:true})
+ document.addEventListener('touchcancel',reset,{passive:true})
+ document.addEventListener('touchend',e=>{
+ const s=start;reset()
+ if(!s||s.i!==dockIndex()||modal.open||e.timeStamp-s.at>750||e.touches.length)return
+ const p=e.changedTouches[0],dx=p.clientX-s.x,dy=p.clientY-s.y
+ if(Math.abs(dx)<64||Math.abs(dx)<Math.abs(dy)*2||Math.abs(dy)>42)return
+ const nextIndex=s.i-Math.sign(dx)
+ if(!destinations[nextIndex])return
+ if(e.cancelable)e.preventDefault()
+ selectDock(nextIndex)
+ if(main.animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+ main.animate([{opacity:.6,transform:'translateX('+(-Math.sign(dx)*24)+'px)'},{opacity:1,transform:'none'}],{duration:210,easing:'ease-out'})
+ },{passive:false})
+}
+function expandDock(){document.body?.classList?.remove('compact')}
+function drawMini(i){
+ const d=day(),n=d?count(d):0
+ const label=d?'Day '+S.days.length+' · '+n+'/6':'75 Hard'
+ const nextTask=d?(names[d.ok.findIndex(v=>!v)]||'Day complete'):'View today'
+ $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="selectDock(0)"><i style="--done:'+n*60+'deg"></i><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
+}
+function trackScroll(){
+ let anchor=0
+ window.addEventListener('scroll',()=>{
+ if(modal.open)return
+ const top=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-window.innerHeight))
+ if(top<=48||top<anchor-14){expandDock();anchor=top}
+ else if(top>anchor+28){
+ if(top>72)document.body.classList.add('compact')
+ anchor=top
+ }
+ },{passive:true})
+}
