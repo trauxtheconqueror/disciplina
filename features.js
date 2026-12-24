@@ -66,7 +66,7 @@ function installFeatures(){
  gallery=attemptGallery
  go=i=>{expandDock();if(i===4)photoScope=0;if(i===6)runIndex=undefined;originalGo(i)}
  const originalRender=render,originalShopping=shopping,originalPantry=pantryView
- shopping=()=>originalShopping().replaceAll('cart(this.dataset.k,this.checked)','askPurchase(this.dataset.k,this)').replace('Check a purchase to add the full amount to Pantry.','Check an item to confirm how much you bought.').replace('Buying a different size? Adjust your count in Pantry.','Partial purchases stay on the list until covered.')
+ shopping=()=>originalShopping().replace('<div class="tabs">','<div class="tabs" data-swipe="range">').replaceAll('cart(this.dataset.k,this.checked)','askPurchase(this.dataset.k,this)').replace('Check a purchase to add the full amount to Pantry.','Check an item to confirm how much you bought.').replace('Buying a different size? Adjust your count in Pantry.','Partial purchases stay on the list until covered.')
  pantryView=()=>{originalPantry();main.innerHTML=main.innerHTML.replace('Purchases add full packs.','Purchases add the quantity you confirmed.')}
  render=()=>{
  if(tab!==6)originalRender()
@@ -93,14 +93,14 @@ function attemptGallery(){
 releaseGallery();photos=photoList();focusPhoto=Math.max(0,Math.min(focusPhoto,photos.length-1))
 const past=photoScope!==0
 let add=past?'':day()&&!S.finished&&day().date>=dateKey()?btn(day().photo?'View or replace today’s photo':'Add today’s photo','detail(5)','primary'):!day()?btn('Start challenge','begin()','primary'):''
-const switcher='<div class="tabs" role="group" aria-label="Photo attempts">'+['Current','Past attempts'].map((label,i)=>'<button aria-pressed="'+(past===!!i)+'" class="'+(past===!!i?'primary':'soft')+'" onclick="choosePhotos('+(-i)+')">'+label+'</button>').join('')+'</div>'
+const switcher='<div class="tabs" role="group" data-swipe="attempts" aria-label="Photo attempts">'+['Current','Past attempts'].map((label,i)=>'<button aria-pressed="'+(past===!!i)+'" class="'+(past===!!i?'primary':'soft')+'" onclick="choosePhotos('+(-i)+')">'+label+'</button>').join('')+'</div>'
 const picker=past&&S.past.length?'<select style="width:100%" aria-label="Archived attempt" onchange="choosePhotos(+this.value)"><option value="-1">All past attempts</option>'+S.past.map((a,i)=>'<option value="'+(i+1)+'" '+(photoScope===i+1?'selected':'')+'>Attempt '+(i+1)+(a.days.length?' · '+pretty(a.days[0].date):'')+'</option>').reverse().join('')+'</select>':''
 let title='<div class="spread wrap"><h2>Progress photos</h2>'+add+'</div>'+switcher+picker+'<p class="muted space">Saved on this device · '+photos.length+(photos.length===1?' photo':' photos')+'</p>'
 if(!photos.length){
  const hint=past?(S.past.length?'No saved photos in this selection.':'Archived photos will appear here when you finish or restart an attempt and archive it.'):'Add a photo from the daily checklist to see it here.'
  main.innerHTML=title+'<section class="box"><h3>'+(past?'No archived photos':'No photos in this attempt')+'</h3><p class="copy">'+hint+'</p></section>';return
 }
-let controls='<div class="tabs">'+btn('Grid','single=false;gallery()',single?'':'primary')+btn('Single','showOne(focusPhoto)',single?'primary':'')+'</div>'
+let controls='<div class="tabs" data-swipe="layout">'+btn('Grid','single=false;gallery()',single?'':'primary')+btn('Single','showOne(focusPhoto)',single?'primary':'')+'</div>'
 let label=p=>'<b>Day '+p.n+'</b><small>'+pretty(p.d.date)+' · Attempt '+p.a+'</small>'
 let p=photos[focusPhoto]
 main.innerHTML=title+controls+(single?'<section class="box portrait"><div class="spread">'+label(p)+'</div><div class="frame" id="picture">Loading…</div><div class="spread"><button '+(focusPhoto===0?'disabled':'')+' onclick="movePhoto(-1)">Newer</button><span>'+(focusPhoto+1)+' / '+photos.length+'</span><button '+(focusPhoto===photos.length-1?'disabled':'')+' onclick="movePhoto(1)">Older</button></div>'+btn('Replace photo','editPicture(photos[focusPhoto].d)')+btn('Delete photo','removePicture()')+'</section>':'<div class="album">'+photos.map((p,i)=>btn('<div class="frame" id="pic'+i+'">Loading…</div>'+label(p),'showOne('+i+')','thumb')).join('')+'</div>')
@@ -123,51 +123,145 @@ const dockIcons=[
 ]
 function dockIndex(){return [0,1,3,2,3,2,1][tab]}
 function selectDock(i){
- const dest=destinations[i]
+ const dest=destinations[i],direction=i-dockIndex()
  if(!dest)return
  if(i===2)foodTab=0
- go(dest[1])
+ go(dest[1]);enterPage(direction)
 }
 function selectSection(i){
+ const direction=i-sectionIndex()
  const [,target,food]=destinations[dockIndex()][2][i]
  if(target===3)foodTab=food
  if(target===3&&tab===3){render();scrollTo(0,0)}
  else go(target)
+ enterPage(direction)
 }
 function drawDock(){
  const i=dockIndex(),nav=$('nav'),sub=$('#subnav')
  drawMini(i)
  nav.innerHTML=destinations.map(([name],j)=>'<button '+(j===i?'class="sel" aria-current="page" ':'')+'onclick="selectDock('+j+')"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width=".65" d="'+dockIcons[j]+'"/></svg>'+name+'</button>').join('')
  nav.style?.setProperty('--slot',i)
+ sub.style?.setProperty('--section',Math.max(0,sectionIndex()))
+ sub.style?.setProperty('--parts',destinations[i][2].length||1)
  sub.innerHTML=destinations[i][2].map(([name,t,f],j)=>'<button aria-pressed="'+(t===tab&&(f===undefined||f===foodTab))+'" onclick="selectSection('+j+')">'+name+'</button>').join('')
 }
+function sectionIndex(){
+ return destinations[dockIndex()][2].findIndex(([,t,f])=>t===tab&&(f===undefined||foodTab===f))
+}
+function motionAllowed(){return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
+let pageMotion
+function enterPage(direction){
+ if(!main.animate||!motionAllowed()||!direction)return
+ pageMotion?.cancel()
+ const glyph=$('nav .sel svg')
+ glyph?.animate?.([{transform:'scale(.93)'},{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:310,easing:'ease-out'})
+ const x=Math.sign(direction)
+ pageMotion=main.animate([
+ {opacity:.55,transform:'translate3d('+x*50+'px,0,0) scale(.989)'},
+ {opacity:1,transform:'translate3d(0,0,0) scale(1)'}
+ ],{duration:285,easing:'cubic-bezier(.19,.83,.27,1)'})
+}
+function bindDockDrag(){
+ const nav=$('nav')
+ if(!nav.addEventListener)return
+ let drag,blockClick=false
+ const clear=()=>{
+ nav.classList.remove('tracking')
+ nav.style.setProperty('--slot',dockIndex())
+ for(const b of nav.children)b.classList.remove('hoverSlot')
+ drag=null
+ }
+ function follow(e){
+ const d=drag
+ if(!d||d.id!==e.pointerId)return
+ if(!d.moved){
+ if(Math.abs(e.clientX-d.start)<5)return
+ d.moved=true
+ nav.setPointerCapture?.(d.id)
+ nav.classList.add('tracking')
+ }
+ const pos=Math.max(0,Math.min(3,(e.clientX-d.left)/d.width-.5))
+ nav.style.setProperty('--slot',pos)
+ d.choice=Math.round(pos)
+ for(let j=0;j<nav.children.length;j++)nav.children[j].classList.toggle('hoverSlot',j===d.choice)
+ }
+ nav.addEventListener('pointerdown',e=>{
+ if(e.isPrimary===false||e.button!==0)return
+ blockClick=false
+ const box=nav.getBoundingClientRect()
+ drag={id:e.pointerId,start:e.clientX,left:box.left+5,width:(box.width-10)/4,top:box.top,bottom:box.bottom}
+ })
+ nav.addEventListener('pointermove',follow)
+ nav.addEventListener('pointerup',e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ follow(e)
+ const d=drag
+ if(!d.moved){drag=null;return}
+ blockClick=true
+ clear()
+ if(e.clientY>=d.top-60&&e.clientY<=d.bottom+60&&d.choice!==dockIndex())selectDock(d.choice)
+ })
+ for(const name of ['pointercancel','lostpointercapture'])nav.addEventListener(name,e=>{
+ if(drag?.id===e.pointerId)clear()
+ })
+ nav.addEventListener('click',e=>{
+ if(blockClick&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();blockClick=false}
+ },true)
+}
 function enableSwipes(){
+ bindDockDrag()
  let start
- const reset=()=>{start=null}
+ function reset(){
+ if(start?.tracking){
+ main.style.removeProperty('transform')
+ if(main.animate&&motionAllowed())main.animate([{transform:'translateX('+start.shift+'px)'},{transform:'none'}],{duration:170,easing:'ease-out'})
+ }
+ start=null
+ }
  document.addEventListener('touchstart',e=>{
  reset()
- if(e.touches.length!==1||modal.open||tab===4&&single)return
- const {clientX:x,clientY:y}=e.touches[0]
- if(x<32||x>window.innerWidth-32||e.target.closest('input,select,textarea,video,dialog,a,[contenteditable],.portrait'))return
- start={x,y,i:dockIndex(),at:e.timeStamp}
+ if(e.touches.length!==1||modal.open)return
+ const el=e.target,{clientX:x,clientY:y}=e.touches[0]
+ if(el.closest('nav,input,select,textarea,video,dialog,a,[contenteditable],.portrait'))return
+ const sub=el.closest('#subnav'),group=el.closest('[data-swipe]')?.dataset?.swipe
+ const root=!!el.closest('header,#mini')
+ if(!sub&&!root&&!group&&(x<32||x>window.innerWidth-32||tab===4&&single))return
+ start={x,y,i:dockIndex(),section:sectionIndex(),at:e.timeStamp,group,root}
  },{passive:true})
  document.addEventListener('touchmove',e=>{
  if(!start)return
  const p=e.touches[0]
- if(e.touches.length!==1||Math.abs(p.clientY-start.y)>42)reset()
- },{passive:true})
+ if(e.touches.length!==1)return reset()
+ const dx=p.clientX-start.x,dy=p.clientY-start.y
+ if(Math.abs(dy)>50||(!start.tracking&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)))return reset()
+ if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.6)return
+ if(e.cancelable)e.preventDefault()
+ if(main.style&&motionAllowed()){
+ start.tracking=true
+ start.shift=Math.tanh(dx/175)*60
+ main.style.transform='translateX('+start.shift+'px)'
+ }
+ },{passive:false})
  document.addEventListener('touchcancel',reset,{passive:true})
  document.addEventListener('touchend',e=>{
- const s=start;reset()
- if(!s||s.i!==dockIndex()||modal.open||e.timeStamp-s.at>750||e.touches.length)return
+ const s=start
+ if(!s)return
  const p=e.changedTouches[0],dx=p.clientX-s.x,dy=p.clientY-s.y
- if(Math.abs(dx)<64||Math.abs(dx)<Math.abs(dy)*2||Math.abs(dy)>42)return
- const nextIndex=s.i-Math.sign(dx)
- if(!destinations[nextIndex])return
+ const elapsed=e.timeStamp-s.at
+ if(s.i!==dockIndex()||s.section!==sectionIndex()||modal.open||e.touches.length||Math.abs(dx)<(elapsed<240?38:60)||Math.abs(dx)<Math.abs(dy)*1.7||Math.abs(dy)>50)return reset()
  if(e.cancelable)e.preventDefault()
- selectDock(nextIndex)
- if(main.animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
- main.animate([{opacity:.6,transform:'translateX('+(-Math.sign(dx)*24)+'px)'},{opacity:1,transform:'none'}],{duration:210,easing:'ease-out'})
+ const dir=-Math.sign(dx),j=s.section+dir
+ const nested=!s.root&&destinations[s.i][2][j]
+ if(!s.group&&!nested&&!destinations[s.i+dir])return reset()
+ if(s.tracking)main.style.removeProperty('transform')
+ start=null
+ if(s.group){
+ if(s.group==='attempts')choosePhotos(dir>0?-1:0)
+ if(s.group==='layout'){single=dir>0;gallery()}
+ if(s.group==='range'){const spans=[1,7,30];span=spans[spans.indexOf(span)+dir]||span;foodView()}
+ enterPage(dir)
+ }else if(nested)selectSection(j)
+ else selectDock(s.i+dir)
  },{passive:false})
 }
 function expandDock(){document.body?.classList?.remove('compact')}
