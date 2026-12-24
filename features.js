@@ -57,9 +57,11 @@ function runView(){
  const monthNames='January February March April May June July August September October November December'.split(' ')
  const action=r.key>today?'<span>Upcoming · Available on '+monthNames[r.month]+' '+r.num+'</span>':btn(done(r)?'✓ Completed · Undo':'Mark run complete','logRun('+r.i+')',done(r)?'soft':'primary')
  const days=rows.map(x=>'<button class="runCell '+(done(x)?'ran ':'')+(x.i===r.i?'chosen':'')+'" aria-label="'+pretty(x.key)+', '+miles(x.target)+' miles'+(done(x)?', completed':'')+'" aria-pressed="'+(x.i===r.i)+'" onclick="showRun('+x.i+')">'+(done(x)?'✓ ':'')+x.num+'<small>'+miles(x.target)+'</small></button>').join('')
- main.innerHTML='<div class="spread space"><h2>Run the Date</h2>'+btn(today<'2027'?'Start date':today>'2027-12-31'?'Final date':'Today','showRun(runToday().i)','soft')+'</div><section class="hero"><div class="cap">'+pretty(r.key)+'</div><h1>'+miles(r.target)+' <span>miles</span></h1><div class="flex">'+action+'</div></section><div class="cols"><section class="box"><div class="spread"><select aria-label="Month" onchange="runMonth(+this.value)">'+monthNames.map((name,i)=>'<option value="'+i+'" '+(r.month===i?'selected':'')+'>'+name+'</option>').join('')+'</select><b class="mint">'+monthDone.length+' / '+rows.length+' days</b></div><p class="space">'+miles(runSum(monthDone))+' / '+miles(runSum(rows))+' mi</p><div class="runGrid">'+[...'SMTWTFS'].map(s=>'<small>'+s+'</small>').join('')+'<span style="display:contents"></span>'+'<i></i>'.repeat(new Date(rows[0].key).getUTCDay())+days+'</div><small class="space">Tap a date to preview its target or correct a past run.</small></section><aside class="box"><h2>2027 progress</h2><p class="space mint">'+all.length+' / 365 days</p><div class="line"><div style="width:'+100*all.length/365+'%"></div></div><b>'+miles(runSum(all))+' / '+miles(runSum(runDates))+' mi</b><small class="space">Each completed date counts once at its target mileage. Your run log stays on this device across 75 Hard attempts.</small></aside></div>'
+ main.innerHTML='<div class="spread runHeading"><h2>2027</h2>'+btn(today<'2027'?'Start date':today>'2027-12-31'?'Final date':'Today','showRun(runToday().i)','soft')+'</div><section class="hero"><div class="cap">'+pretty(r.key)+'</div><h1>'+miles(r.target)+' <span>miles</span></h1><div class="flex">'+action+'</div></section><div class="cols"><section class="box"><div class="spread"><select aria-label="Month" onchange="runMonth(+this.value)">'+monthNames.map((name,i)=>'<option value="'+i+'" '+(r.month===i?'selected':'')+'>'+name+'</option>').join('')+'</select><b class="mint">'+monthDone.length+' / '+rows.length+' days</b></div><p class="space">'+miles(runSum(monthDone))+' / '+miles(runSum(rows))+' mi</p><div class="runGrid">'+[...'SMTWTFS'].map(s=>'<small>'+s+'</small>').join('')+'<span style="display:contents"></span>'+'<i></i>'.repeat(new Date(rows[0].key).getUTCDay())+days+'</div><small class="space">Tap a date to preview its target or correct a past run.</small></section><aside class="box"><h2>2027 progress</h2><p class="space mint">'+all.length+' / 365 days</p><div class="line"><div style="width:'+100*all.length/365+'%"></div></div><b>'+miles(runSum(all))+' / '+miles(runSum(runDates))+' mi</b><small class="space">Each completed date counts once at its target mileage. Your run log stays on this device across 75 Hard attempts.</small></aside></div>'
 }
 function installFeatures(){
+ browse=daySelector
+ $('#settings').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5" stroke-width="3"/></svg>'
  enableSwipes();trackScroll()
  const originalGo=go
  photoList=attemptPhotos
@@ -69,7 +71,9 @@ function installFeatures(){
  shopping=()=>originalShopping().replace('<div class="tabs">','<div class="tabs" data-swipe="range">').replaceAll('cart(this.dataset.k,this.checked)','askPurchase(this.dataset.k,this)').replace('Check a purchase to add the full amount to Pantry.','Check an item to confirm how much you bought.').replace('Buying a different size? Adjust your count in Pantry.','Partial purchases stay on the list until covered.')
  pantryView=()=>{originalPantry();main.innerHTML=main.innerHTML.replace('Purchases add full packs.','Purchases add the quantity you confirmed.')}
  render=()=>{
- if(tab!==6)originalRender()
+ nativeHeader()
+ if(tab===0){releaseGallery();summaryToday()}
+ else if(tab!==6)originalRender()
  else {releaseGallery();runView()}
  drawDock()
  }
@@ -348,4 +352,39 @@ function trackScroll(){
  anchor=top
  }
  },{passive:true})
+}
+
+// Presentation only. All progress comes from the existing daily log.
+function activityDial(d){
+ const data=[
+ ['Tasks',count(d),6,'#ff235d','#ff6993'],
+ ['Workouts',Number(d.ok[0])+Number(d.ok[1]),2,'#80df13','#ccff49'],
+ ['Water',d.water,128,'#00b8ed','#54fffa']
+ ]
+ const tracks=data.map(([label,v,max,a,b],i)=>{
+ const r=57-16*i,p=Math.max(0,Math.min(1,v/max)),circ=2*Math.PI*r
+ return '<linearGradient id="dial'+i+'" x1="0%" y1="100%" x2="100%" y2="0%"><stop stop-color="'+a+'"/><stop offset="1" stop-color="'+b+'"/></linearGradient><g fill="none" stroke-width="13"><circle cx="66" cy="66" r="'+r+'" stroke="'+a+'" opacity=".24"/>'+(p?'<circle cx="66" cy="66" r="'+r+'" stroke="url(#dial'+i+')" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="'+(p*circ)+' '+circ+'"/>':'')+'</g><circle cx="66" cy="'+(66-r)+'" r="6.5" fill="'+a+'"/><path transform="translate(66 '+(66-r)+')" d="M-3 0H3M0 -3L3 0 0 3" fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+ }).join('')
+ return '<div class="dailyStats"><svg viewBox="0 0 132 132" aria-hidden="true">'+tracks+'</svg><div>'+data.map(([title,v,max,a,b],i)=>'<div class="stat"><span>'+title+'</span><b style="color:'+b+'">'+v+'<em> / '+max+(i===2?' oz':'')+'</em></b></div>').join('')+'</div></div>'
+}
+function summaryToday(){
+ const d=day()||empty(dateKey()),n=S.days.length||1,c=count(d),items=forDay(d,n-1)
+ const total=timeline().filter(x=>count(x)===6).length
+ const sub=[d.custom0||items[0],d.custom1||items[1],d.meals.filter(Boolean).length+' of 5 meals logged · No alcohol',d.water+' / 128 fl oz',d.book+' · pp. '+(d.start+1)+'–'+(d.start+10),d.photo?'Saved on this device':'Private · On this device']
+ const action=editing()?btn('Return to Day '+(n+1),'resumeDay()','primary'):S.finished?btn('View final report','go(2)','primary'):pendingDay()?btn('Review day','review()','primary'):day()&&c===6?btn(n===75?'Finish challenge':'Advance to Day '+(n+1),'closeDay()','primary'):day()?'<small>'+icon(12)+(d.date>dateKey()?'Started early · ':'')+'Closes at 3 am</small>':btn('Start challenge','begin()','primary')
+ const stats='<section class="box daily"><div class="spread"><h2>Day '+n+' <span>of 75</span></h2><span class="dateStamp">'+pretty(d.date)+'</span></div>'+activityDial(d)+'<div class="dayAction">'+action+'</div></section>'
+ const tasks='<section class="box tasks"><div class="spread"><h2>Daily checklist</h2><b>'+c+' of 6</b></div>'+names.map((name,i)=>'<div class="row '+(d.ok[i]?'done':'')+'"><button class="info" onclick="detail('+i+')"><span class="tile">'+icon(i+4)+'</span><span><b>'+name+'</b><small>'+esc(sub[i])+(i<2&&slotMode(d,i)!==activeMode()?' · '+modes[slotMode(d,i)]:'')+'</small></span></button><button class="check" aria-label="Toggle '+name+'" aria-pressed="'+d.ok[i]+'" '+(S.finished?'disabled':'')+' onclick="toggle('+i+')"><i>'+(d.ok[i]?icon(10):'')+'</i></button></div>').join('')+'</section>'
+ const waterBox='<section class="box hydration"><div class="spread"><h2>Hydration</h2>'+icon(7)+'</div><div class="water">'+d.water+' <span>/ 128 fl oz</span></div><div class="line"><div style="width:'+d.water/1.28+'%"></div></div><div class="tabs">'+[8,16,24].map(v=>btn('+ '+v+' oz','water('+v+')','soft')).join('')+'</div><small>Follow your clinician’s fluid guidance.</small></section>'
+ const calendar='<section class="box"><div class="spread"><h2>Challenge progress</h2><span class="mint">'+Math.floor(total*100/75)+'%</span></div>'+dayGrid()+'<div class="spread muted"><span>'+total+' days complete</span><span>75 days</span></div></section>'
+ main.innerHTML='<div class="todayLayout"><div>'+stats+(editing()?'<p class="space muted">Editing an earlier day. Later entries are preserved.</p>':'')+tasks+'</div><aside>'+waterBox+'<section class="box shortcuts">'+btn(icon(5)+'<span>'+esc(modes[activeMode()])+'</span>','go(1)','linkRow')+btn(icon(4)+'<span>Gym check-in</span>','gym()','linkRow')+'</section>'+calendar+(n>1?btn('Go back to Day '+(n-1),'backDay()'):'')+'</aside></div>'
+}
+function daySelector(){
+ const current=S.days.length||1
+ return '<div class="dayPicker"><button aria-label="Previous day" onclick="view--;render()" '+(view<=1?'disabled':'')+'>‹</button><select aria-label="Plan day" onchange="view=Number(this.value);render()">'+plan.map((_,j)=>'<option value="'+(j+1)+'" '+(view===j+1?'selected':'')+'>Day '+(j+1)+(j+1===current?' · Current':'')+'</option>').join('')+'</select><button aria-label="Next day" onclick="view++;render()" '+(view>=75?'disabled':'')+'>›</button>'+btn('Today','view=S.days.length||1;render()','todayKey')+'</div>'
+}
+function nativeHeader(){
+ const title=destinations[dockIndex()][0]
+ $('#pageTitle').textContent=title
+ $('#sectionHint').textContent=['75 Hard','Workout plan','Meal plan','Your journey'][dockIndex()]
+ main.setAttribute?.('data-screen',['today','training','history','nutrition','photos','pantry','runs'][tab])
 }
