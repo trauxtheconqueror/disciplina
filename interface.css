@@ -219,8 +219,11 @@ body:has(.unlockCard) #settings{display:none}
 .hydration .line div{background:linear-gradient(90deg,#00b8ed,#54fffa)}
 .excess{margin-bottom:13px}
 .rolling{display:inline-block;height:1em;line-height:1;overflow:hidden;vertical-align:-.055em;font-variant-numeric:tabular-nums}
-.reel,.reel bdi{display:block;line-height:1;text-align:right}
-.reel bdi{height:1em}
+.rolling{white-space:nowrap;direction:ltr}
+.digitWindow{display:inline-block;vertical-align:top;overflow:hidden;height:1em;width:1ch;text-align:center}
+.digitStrip{display:block;height:2em;will-change:transform}
+.digitStrip>bdi{display:block;line-height:1;height:1em}
+.hydration .line div,.meter .line div{transition:none}
 .portions{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:8px 0 12px}
 .portions b{font-size:15px;white-space:nowrap}
 .foodlayout .entry .portions button,.portions button{width:50px;font-size:22px;background:#ffffff12;border-radius:22px}

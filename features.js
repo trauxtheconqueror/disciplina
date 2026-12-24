@@ -496,35 +496,75 @@ async function showPeekImage(n){
 }
 function counterValue(value){return '<bdi class="rolling" data-value="'+value+'">'+value+'</bdi>'}
 const meterHistory={}
+// The fractional turn belongs to the lowest wheel. Other wheels only turn
+// during a single tick that crosses their own power of ten.
+function digitTurn(ticks,place,minimum){
+ const base=Math.floor(ticks),first=Math.floor(base/place),next=Math.floor((base+1)/place)
+ const symbol=n=>n===0&&place>minimum?'':String(n%10)
+ return [symbol(first),symbol(next),next===first?0:ticks-base]
+}
+function makeWheels(el,from,to,previousTarget=from){
+ const scale=Number.isInteger(previousTarget)&&Number.isInteger(to)?1:10
+ const top=Math.max(Math.round(from*scale),Math.round(to*scale),scale)
+ const wheels=[]
+ el.replaceChildren()
+ el.setAttribute('aria-label',String(to))
+ for(let place=10**(String(top).length-1);place>=1;place/=10){
+ if(scale===10&&place===1)el.append('.')
+ const windowEl=document.createElement('bdi'),strip=document.createElement('bdi')
+ const upper=document.createElement('bdi'),lower=document.createElement('bdi')
+ windowEl.className='digitWindow';strip.className='digitStrip'
+ windowEl.setAttribute('aria-hidden','true')
+ strip.append(upper,lower);windowEl.append(strip);el.append(windowEl)
+ wheels.push({place,strip,upper,lower})
+ }
+ return value=>{
+ const ticks=value*scale
+ for(const w of wheels){
+ const [a,b,turn]=digitTurn(ticks,w.place,scale)
+ if(w.upper.textContent!==a)w.upper.textContent=a
+ if(w.lower.textContent!==b)w.lower.textContent=b
+ const offset='translate3d(0,'+(-turn*50)+'%,0)'
+ if(w.offset!==offset){w.strip.style.transform=offset;w.offset=offset}
+ }
+ }
+}
 function animateMeter(container,key,d,values,goal){
  if(!container||!d)return
  const old=meterHistory[key]
- meterHistory[key]={day:d,values}
- if(old?.day!==d||!motionAllowed())return
- const line=container.querySelector('.line div')
- const duration=540,easing='cubic-bezier(.2,.82,.28,1.06)'
- if(line?.animate&&old.values[0]!==values[0]){
- const pct=v=>Math.min(100,100*v/goal)+'%'
- line.animate([{width:pct(old.values[0])},{width:pct(values[0])}],{duration,easing})
- }
+ if(old?.frame!=null)window.cancelAnimationFrame(old.frame)
+ const state=meterHistory[key]={day:d,values:values.slice(),targets:values.slice(),frame:null}
+ if(old?.day!==d||!motionAllowed()||!window.requestAnimationFrame)return
+ const line=container.querySelector('.line div'),changes=[]
  container.querySelectorAll('.rolling').forEach((el,i)=>{
- const a=old.values[i],b=values[i]
- if(a===b||!el.animate)return
- const reel=document.createElement('bdi'),dir=b>a?1:-1
- const steps=Math.min(7,Math.ceil(Math.abs(b-a)))
- reel.className='reel'
- for(let j=0;j<=steps;j++){
- const k=dir>0?j:steps-j
- const v=document.createElement('bdi')
- v.textContent=k===steps?b:k===0?a:Math.round(a+(b-a)*k/steps)
- reel.append(v)
- }
- el.setAttribute('aria-label',String(b));reel.setAttribute('aria-hidden','true')
- el.replaceChildren(reel)
- const frames=[{transform:'translateY(0)'},{transform:'translateY(-'+steps+'em)'}]
- const animation=reel.animate(dir>0?frames:frames.reverse(),{duration:duration+i*35,easing:'cubic-bezier(.22,.78,.29,1.035)',fill:'both'})
- animation.onfinish=()=>{el.textContent=b;animation.cancel()}
+ const from=old.values[i],to=values[i]
+ if(from===to||!Number.isFinite(from)||!Number.isFinite(to))return
+ const draw=makeWheels(el,from,to,old.targets[i])
+ const distance=Math.abs(to-from)
+ const duration=Math.min(1450,340+135*Math.log2(1+distance))
+ const power=Math.min(6,1.7+Math.log10(1+distance))
+ state.values[i]=from
+ changes.push(ms=>{
+ const t=Math.min(1,ms/duration)
+ const current=t===1?to:from+(to-from)*(1-Math.pow(1-t,power))
+ state.values[i]=current
+ if(t===1)el.textContent=String(to)
+ else draw(current)
+ if(i===0&&line)line.style.width=Math.min(100,100*current/goal)+'%'
+ return t<1
  })
+ })
+ if(!changes.length)return
+ let start
+ function frame(time){
+ if(state!==meterHistory[key]||!container.isConnected)return
+ start??=time
+ let running=false
+ for(const update of changes)if(update(time-start))running=true
+ state.frame=running?window.requestAnimationFrame(frame):null
+ }
+ for(const update of changes)update(0)
+ state.frame=window.requestAnimationFrame(frame)
 }
 function hydrationBox(d){
  const excess=Math.round((d.water-128)*10)/10
