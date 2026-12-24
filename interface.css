@@ -289,3 +289,11 @@ header nav button svg,#mini button svg{pointer-events:none;flex:none}
 
 /* Hide the legacy menu during unlock. */
 header nav:not([data-dock]){display:none}
+
+@property --shade{syntax:"<number>";inherits:true;initial-value:1}
+#liveSheet::backdrop{background:rgb(0 0 0 / calc(.46 * var(--shade,1)))}
+#mini .miniDay,#liveSheet :is(.liveGrip,.liveEmblem,h1,#liveClock,.dailyStats){
+ touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+#liveSheet.scrubbing{will-change:transform;overflow:hidden}
+#liveSheet .liveGrip{position:sticky;top:0;z-index:1;background:linear-gradient(#19191bef,transparent)}

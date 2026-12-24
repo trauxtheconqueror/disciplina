@@ -1004,60 +1004,118 @@ function fillActivity(){
  livePanel.dataset.kind=liveKind
  liveTimerTick()
 }
-function sheetFrames(){
- const a=liveOrigin,b=livePanel.getBoundingClientRect()
- const dx=a.left+a.width/2-b.left-b.width/2,dy=a.top+a.height/2-b.top-b.height/2
- return [{transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+(a.width/b.width)+','+(a.height/b.height)+')',borderRadius:'80px',opacity:.72},{transform:'translate3d(0,0,0) scale(1)',borderRadius:'32px',opacity:1}]
+// Both endpoints are measured on each gesture, including the compact dock.
+let sheetDrag=null,ignoreSheetClickUntil=0
+function panelFrame(a,b,p){
+ const q=1-p,dx=a.left+a.width/2-b.left-b.width/2,dy=a.top+a.height/2-b.top-b.height/2
+ const x=p+q*a.width/b.width,y=p+q*a.height/b.height
+ const r=q*a.height/2+p*32
+ return {transform:'translate3d('+dx*q+'px,'+dy*q+'px,0) scale('+x+','+y+')',borderRadius:r/x+'px / '+r/y+'px',opacity:.72+.28*p}
 }
-function openActivity(){
- if(!livePanel||livePanel.open)return
- const pill=$('#mini .miniDay')
- liveOrigin=pill.getBoundingClientRect()
+function showPanel(){
+ liveOrigin=$('#mini .miniDay').getBoundingClientRect()
  fillActivity()
  livePanel.showModal()
- if(livePanel.animate&&motionAllowed()){
- liveMotion=livePanel.animate(sheetFrames(),{duration:430,easing:'cubic-bezier(.18,.84,.26,1.055)'})
- livePanel.querySelector('.liveBody').animate([{opacity:0,transform:'translateY(28px)'},{opacity:1,transform:'none'}],{duration:330,delay:85,fill:'backwards',easing:'ease-out'})
- }
 }
-function closeActivity(after,offset=0){
- if(!livePanel?.open||liveClosing)return
- liveClosing=true
- const finish=()=>{livePanel.close();liveClosing=false;livePanel.innerHTML='';if(typeof after==='function')after()}
+function settlePanel(open,from,after){
+ const end=open?1:0
+ liveClosing=!open
+ const finish=()=>{
+ liveMotion=null
+ livePanel.style?.removeProperty('--shade')
+ if(!open){
+ livePanel.close();liveClosing=false;livePanel.innerHTML=''
+ if(typeof after==='function')after()
+ }
+ }
+ const b=livePanel.getBoundingClientRect()
+ if(!livePanel.animate||!motionAllowed()||Math.abs(end-from)<.001||!b.height||!b.width)return finish()
+ const duration=Math.round(145+Math.abs(end-from)*(open?285:165))
+ const timing={duration,easing:open?'cubic-bezier(.18,.84,.26,1.035)':'cubic-bezier(.36,0,.24,1)'}
+ const stops=[from,end]
+ const body=livePanel.querySelector('.liveBody')
+ const fade=body.animate(stops.map(p=>({opacity:panelContent(p)})),timing)
+ const shade=livePanel.animate(stops.map(p=>({'--shade':String(p)})),timing)
+ const motion=liveMotion=livePanel.animate(stops.map(p=>panelFrame(liveOrigin,b,p)),timing)
+ motion.onfinish=()=>{if(liveMotion===motion)finish()}
+ motion.oncancel=()=>{fade?.cancel();shade?.cancel()}
+}
+function panelContent(p){return Math.max(0,Math.min(1,(p-.12)/.62))}
+function openActivity(){
+ if(!livePanel||livePanel.open)return
+ showPanel()
+ settlePanel(true,0)
+}
+function closeActivity(after){
+ if(!livePanel?.open||liveClosing||sheetDrag?.moving)return
  liveMotion?.cancel()
- if(!livePanel.animate||!motionAllowed())return finish()
  liveOrigin=$('#mini .miniDay').getBoundingClientRect()
- const frames=sheetFrames().reverse()
- if(offset)frames[0].transform='translateY('+offset+'px)'
- const anim=livePanel.animate(frames,{duration:310,easing:'cubic-bezier(.4,0,.25,1)'})
- livePanel.querySelector('.liveBody').animate([{opacity:1},{opacity:0}],{duration:210,fill:'forwards'})
- anim.onfinish=finish;anim.oncancel=finish
+ settlePanel(false,1,after)
 }
 function installActivity(){
  livePanel=$('#liveSheet')
  if(!livePanel?.addEventListener)return
  livePanel.addEventListener('cancel',e=>{e.preventDefault();closeActivity()})
  livePanel.addEventListener('click',e=>{if(e.target===livePanel&&e.clientY<livePanel.getBoundingClientRect().top)closeActivity()})
- let pull
- livePanel.addEventListener('pointerdown',e=>{
- const grip=e.target.closest('.liveGrip')
- if(!grip||e.target.closest('button'))return
- pull=e.clientY;grip.setPointerCapture(e.pointerId)
- })
- livePanel.addEventListener('pointermove',e=>{
- if(pull===undefined)return
- livePanel.style.transform='translateY('+Math.max(0,e.clientY-pull)+'px)'
- })
- function endPull(e){
- if(pull===undefined)return
- const offset=Math.max(0,e.clientY-pull);pull=undefined
- livePanel.style.transform=''
- if(offset>70&&e.type==='pointerup'){
- closeActivity(null,offset)
- }else if(motionAllowed())livePanel.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:220})
+ const mini=$('#mini')
+ function begin(e){
+ if(!sheetDrag)ignoreSheetClickUntil=0
+ if(sheetDrag||liveClosing||e.isPrimary===false||e.button!==0)return
+ const down=!!livePanel.open
+ if(down){
+ if(!e.target.closest('.liveGrip,.liveEmblem,.liveBody h1,#liveClock,.dailyStats')||e.target.closest('button,input,select,textarea'))return
+ }else if(!e.target.closest('.miniDay'))return
+ sheetDrag={id:e.pointerId,x:e.clientX,y:e.clientY,down,last:e.clientY,time:e.timeStamp,speed:0}
  }
- livePanel.addEventListener('pointerup',endPull)
- livePanel.addEventListener('pointercancel',endPull)
+ function move(e){
+ const g=sheetDrag
+ if(!g||g.id!==e.pointerId)return
+ const dy=e.clientY-g.y
+ if(!g.moving){
+ if(Math.abs(dy)<6&&Math.abs(e.clientX-g.x)<6)return
+ if(Math.abs(dy)<Math.abs(e.clientX-g.x)*1.25||(g.down?dy<0:dy>0)){sheetDrag=null;return}
+ g.moving=true
+ if(g.down){liveMotion?.cancel();liveOrigin=$('#mini .miniDay').getBoundingClientRect()}
+ else showPanel()
+ g.box=livePanel.getBoundingClientRect()
+ g.travel=Math.max(100,liveOrigin.top-g.box.top)
+ g.body=livePanel.querySelector('.liveBody')
+ livePanel.classList.add('scrubbing')
+ if(livePanel.hasPointerCapture&&!livePanel.hasPointerCapture(g.id))try{livePanel.setPointerCapture(g.id)}catch{}
+ }
+ if(e.cancelable)e.preventDefault()
+ const dt=e.timeStamp-g.time
+ if(dt>0){g.speed=(e.clientY-g.last)/dt;g.last=e.clientY;g.time=e.timeStamp}
+ g.p=Math.max(0,Math.min(1,Number(g.down)-dy/g.travel))
+ if(!motionAllowed())return
+ Object.assign(livePanel.style,panelFrame(liveOrigin,g.box,g.p))
+ livePanel.style.setProperty('--shade',g.p)
+ g.body.style.opacity=panelContent(g.p)
+ }
+ function end(e){
+ const g=sheetDrag
+ if(!g||g.id!==e.pointerId)return
+ sheetDrag=null
+ if(!g.moving)return
+ ignoreSheetClickUntil=Date.now()+320
+ const travel=(g.down?1:-1)*(e.clientY-g.y)
+ const speed=e.timeStamp-g.time<100?(g.down?1:-1)*g.speed:0
+ const commit=e.type==='pointerup'&&travel>12&&(speed>.52||speed>-.4&&travel>Math.min(125,g.travel*.38))
+ livePanel.classList.remove('scrubbing')
+ for(const prop of ['transform','border-radius','opacity','--shade'])livePanel.style.removeProperty(prop)
+ g.body.style.removeProperty('opacity')
+ settlePanel(commit?!g.down:g.down,g.p)
+ }
+ mini.addEventListener('pointerdown',begin)
+ livePanel.addEventListener('pointerdown',begin)
+ document.addEventListener('pointermove',move,{capture:true,passive:false})
+ document.addEventListener('pointerup',end,true)
+ document.addEventListener('pointercancel',end,true)
+ document.addEventListener('click',e=>{
+ if(e.detail&&Date.now()<ignoreSheetClickUntil&&(mini.contains(e.target)||livePanel.contains(e.target))){
+ e.preventDefault();e.stopImmediatePropagation()
+ }
+ },true)
  setInterval(liveTimerTick,1000)
 }
 function projectedEnd(date,n){
