@@ -110,8 +110,8 @@ el.ontouchend=e=>{let t=e.changedTouches[0],dx=x-t.clientX;if(Math.abs(dx)>55&&M
 else photos.forEach((p,i)=>loadPic($('#pic'+i),p))}
 
 const destinations=[
- ['Today',0,[]],
- ['Training',1,[['Workouts',1],['Run the Date',6]]],
+ ['Today',0,[['Checklist',0],['Run the Date',6]]],
+ ['Training',1,[]],
  ['Nutrition',3,[['Meals',3,0],['Recipes',3,1],['Groceries',3,2],['Pantry',5]]],
  ['Progress',4,[['Photos',4],['History',2]]]
 ]
@@ -121,7 +121,7 @@ const dockIcons=[
  'M4 2h1v6h1.7V2H8v6h1.7V2H11v7q0 2-2.3 3v9a1.4 1.4 0 0 1-2.8 0v-9Q4 11 4 9ZM19 2q-5 1-5 11h3v8a1.4 1.4 0 0 0 2.8 0V3q0-1-.8-1',
  'M3 14q0-1 1-1h2q1 0 1 1v7H3zM10 9q0-1 1-1h2q1 0 1 1v12h-4zM17 4q0-1 1-1h2q1 0 1 1v17h-4z'
 ]
-function dockIndex(){return [0,1,3,2,3,2,1][tab]}
+function dockIndex(){return [0,1,3,2,3,2,0][tab]}
 function selectDock(i){
  const dest=destinations[i],direction=i-dockIndex()
  if(!dest)return
@@ -143,7 +143,7 @@ function drawDock(){
  const keys=faces.map((face,j)=>'<button style="--key:'+j+'" '+(j===i?'class="sel" aria-current="page" ':'')+'onclick="selectDock('+j+')">'+face+'</button>').join('')
  // The second strip is visual only. Move it opposite the lens to keep the icons aligned.
  nav.innerHTML=keys+'<span class="lens" aria-hidden="true"><span class="lensStrip">'+faces.map(face=>'<span>'+face+'</span>').join('')+'</span></span>'
- nav.style?.setProperty('--slot',i)
+ glideTo(nav,i)
  sub.style?.setProperty('--section',Math.max(0,sectionIndex()))
  sub.style?.setProperty('--parts',destinations[i][2].length||1)
  sub.innerHTML=destinations[i][2].map(([name,t,f],j)=>'<button aria-pressed="'+(t===tab&&(f===undefined||f===foodTab))+'" onclick="selectSection('+j+')">'+name+'</button>').join('')
@@ -156,7 +156,7 @@ let pageMotion
 function enterPage(direction){
  if(!main.animate||!motionAllowed()||!direction)return
  pageMotion?.cancel()
- const glyph=$('nav .sel svg')
+ const glyph=$('nav:not(.gliding) .sel svg')
  glyph?.animate?.([{transform:'scale(.93)'},{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:310,easing:'ease-out'})
  const x=Math.sign(direction)
  pageMotion=main.animate([
@@ -164,49 +164,112 @@ function enterPage(direction){
  {opacity:1,transform:'translate3d(0,0,0) scale(1)'}
  ],{duration:285,easing:'cubic-bezier(.19,.83,.27,1)'})
 }
+let lensPosition=null,lensFrame=null
+function stopGlide(){
+ if(lensFrame!==null)window.cancelAnimationFrame(lensFrame)
+ lensFrame=null
+}
+function positionLens(nav,pos){
+ lensPosition=pos
+ nav.style.setProperty('--slot',pos)
+ nav.style.setProperty('--tilt',((pos-1.5)*24)+'deg')
+}
+function glideTo(nav,target){
+ if(!nav.style)return
+ stopGlide()
+ const from=lensPosition,delta=target-from
+ const finish=()=>{
+ positionLens(nav,target)
+ nav.classList?.remove('tracking','gliding')
+ lensFrame=null
+ }
+ if(from===null||Math.abs(delta)<.002||!motionAllowed()||!window.requestAnimationFrame)return finish()
+ nav.classList.add('tracking','gliding')
+ const duration=240+Math.min(3,Math.abs(delta))*70
+ let start
+ function step(time){
+ start??=time
+ const t=Math.min(1,(time-start)/duration)
+ if(t>=1)return finish()
+ // Accelerate across intermediate icons and settle just past the target.
+ const u=1-t,eased=1-u*u*u*(1+2*t-5*t*t)
+ positionLens(nav,from+delta*eased)
+ lensFrame=window.requestAnimationFrame(step)
+ }
+ lensFrame=window.requestAnimationFrame(step)
+}
 function bindDockDrag(){
  const nav=$('nav')
  if(!nav.addEventListener)return
  let drag,blockClick=false
- const clear=()=>{
- nav.classList.remove('tracking')
- nav.style.setProperty('--slot',dockIndex())
- nav.style.setProperty('--tilt','0deg')
- drag=null
+ const choice=(d,x)=>Math.max(0,Math.min(3,(x-d.left)/d.width-.5))
+ function beginDrag(p,id){
+ const box=nav.getBoundingClientRect()
+ blockClick=false
+ drag={id,start:p.clientX,left:box.left+5,width:(box.width-10)/4,top:box.top,bottom:box.bottom}
  }
- function follow(e){
- const d=drag
- if(!d||d.id!==e.pointerId)return
- if(!d.moved){
- if(Math.abs(e.clientX-d.start)<5)return
- d.moved=true
- nav.setPointerCapture?.(d.id)
+ function move(p){
+ if(!drag)return
+ if(!drag.moved){
+ if(Math.abs(p.clientX-drag.start)<4)return
+ drag.moved=true
+ stopGlide()
+ nav.classList.remove('gliding')
  nav.classList.add('tracking')
  }
- const pos=Math.max(0,Math.min(3,(e.clientX-d.left)/d.width-.5))
- nav.style.setProperty('--slot',pos)
- d.choice=Math.round(pos)
- nav.style.setProperty('--tilt',((pos-1.5)*24)+'deg')
+ positionLens(nav,choice(drag,p.clientX))
  }
- nav.addEventListener('pointerdown',e=>{
- if(e.isPrimary===false||e.button!==0)return
- blockClick=false
- const box=nav.getBoundingClientRect()
- drag={id:e.pointerId,start:e.clientX,left:box.left+5,width:(box.width-10)/4,top:box.top,bottom:box.bottom}
- })
- nav.addEventListener('pointermove',follow)
- nav.addEventListener('pointerup',e=>{
- if(!drag||drag.id!==e.pointerId)return
- follow(e)
+ function cancel(){
+ if(!drag)return
+ drag=null
+ glideTo(nav,dockIndex())
+ }
+ function end(p,touch){
+ if(!drag)return
+ move(p)
  const d=drag
- if(!d.moved){drag=null;return}
+ drag=null
+ if(!touch&&!d.moved)return
  blockClick=true
- clear()
- if(e.clientY>=d.top-60&&e.clientY<=d.bottom+60&&d.choice!==dockIndex())selectDock(d.choice)
+ const to=Math.round(choice(d,p.clientX))
+ if(p.clientY<d.top-60||p.clientY>d.bottom+60||d.moved&&to===dockIndex())return glideTo(nav,dockIndex())
+ selectDock(to)
+ }
+ // Touch events retain their original target across button boundaries on iOS.
+ const opts={passive:false,capture:true}
+ nav.addEventListener('touchstart',e=>{
+ if(e.touches.length!==1)return cancel()
+ if(e.cancelable)e.preventDefault()
+ const p=e.touches[0]
+ beginDrag(p,'touch')
+ drag.finger=p.identifier
+ },opts)
+ nav.addEventListener('touchmove',e=>{
+ if(drag?.id!=='touch')return
+ if(e.cancelable)e.preventDefault()
+ if(e.touches.length!==1||e.touches[0].identifier!==drag.finger)return cancel()
+ move(e.touches[0])
+ },opts)
+ nav.addEventListener('touchend',e=>{
+ if(drag?.id!=='touch')return
+ if(e.cancelable)e.preventDefault()
+ const p=e.changedTouches[0]
+ if(!p||p.identifier!==drag.finger)return cancel()
+ end(p,true)
+ },opts)
+ nav.addEventListener('touchcancel',cancel,opts)
+ nav.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'||e.isPrimary===false||e.button!==0)return
+ beginDrag(e,e.pointerId)
  })
- for(const name of ['pointercancel','lostpointercapture'])nav.addEventListener(name,e=>{
- if(drag?.id===e.pointerId)clear()
+ nav.addEventListener('pointermove',e=>{
+ if(drag?.id!==e.pointerId)return
+ if(!drag.moved&&Math.abs(e.clientX-drag.start)>=4&&nav.hasPointerCapture&&!nav.hasPointerCapture(e.pointerId))nav.setPointerCapture(e.pointerId)
+ move(e)
  })
+ nav.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId)end(e,false)})
+ nav.addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId)cancel()})
+ nav.addEventListener('lostpointercapture',e=>{if(e.target===nav&&drag?.id===e.pointerId)cancel()})
  nav.addEventListener('click',e=>{
  if(blockClick&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();blockClick=false}
  },true)
@@ -228,7 +291,7 @@ function enableSwipes(){
  if(el.closest('nav,input,select,textarea,video,dialog,a,[contenteditable],.portrait'))return
  const sub=el.closest('#subnav'),group=el.closest('[data-swipe]')?.dataset?.swipe
  const root=!!el.closest('header,#mini')
- if(!sub&&!root&&!group&&(x<32||x>window.innerWidth-32||tab===4&&single))return
+ if(!sub&&!root&&!group&&(x<22||x>window.innerWidth-22||tab===4&&single))return
  start={x,y,i:dockIndex(),section:sectionIndex(),at:e.timeStamp,group,root}
  },{passive:true})
  document.addEventListener('touchmove',e=>{
@@ -251,7 +314,7 @@ function enableSwipes(){
  if(!s)return
  const p=e.changedTouches[0],dx=p.clientX-s.x,dy=p.clientY-s.y
  const elapsed=e.timeStamp-s.at
- if(s.i!==dockIndex()||s.section!==sectionIndex()||modal.open||e.touches.length||Math.abs(dx)<(elapsed<240?38:60)||Math.abs(dx)<Math.abs(dy)*1.7||Math.abs(dy)>50)return reset()
+ if(s.i!==dockIndex()||s.section!==sectionIndex()||modal.open||e.touches.length||Math.abs(dx)<(elapsed<240?30:44)||Math.abs(dx)<Math.abs(dy)*1.7||Math.abs(dy)>50)return reset()
  if(e.cancelable)e.preventDefault()
  const dir=-Math.sign(dx),j=s.section+dir
  const nested=!s.root&&destinations[s.i][2][j]
