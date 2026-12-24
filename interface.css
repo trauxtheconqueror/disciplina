@@ -228,3 +228,52 @@ body:has(.unlockCard) #settings{display:none}
 .portions b{font-size:15px;white-space:nowrap}
 .foodlayout .entry .portions button,.portions button{width:50px;font-size:22px;background:#ffffff12;border-radius:22px}
 #mini .miniDay svg.miniGauge{display:block;flex:none;width:30px;height:30px}
+
+.trendChart{display:block;width:100%;height:auto;color:#62d9ff;margin:22px 0 6px}
+.metricCard{background:linear-gradient(135deg,#17313d,#1c1c1e 70%)}
+.metricCard select{width:100%}
+.formGrid,.setLine{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.logForm fieldset{min-width:0;border:0;padding:0;margin:14px 0}
+.logForm fieldset[hidden]{display:none}
+.logForm input,.logForm select,.logForm textarea{width:100%;min-width:0;font-size:16px;box-sizing:border-box}
+.logForm .formGrid label,.logForm .setLine label{min-width:0;margin:6px 0}
+.setLine{grid-template-columns:repeat(2,minmax(0,1fr)) 44px;align-items:end}
+.setLine button{margin-bottom:6px;padding:0;background:#ff42501a;color:#ff667b}
+.entryActions{display:flex;gap:10px;margin-top:12px}
+.entryActions button{flex:1}
+main:is([data-screen=trainingLog],[data-screen=measurements]) .entry{overflow-wrap:anywhere}
+#mini .liveTitle{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mini .miniDay span{min-width:0}
+#mini .miniDay.allDone{border-color:#baff5666}
+#mini .allDone .miniArc{stroke:#baff56}
+#liveSheet{--tint:#ff416b;position:fixed;inset:auto 0 0;width:min(100%,540px);max-width:100%;max-height:90vh;max-height:90dvh;margin:auto auto 0;padding:0;overflow:auto;border-radius:32px 32px 0 0;animation:none;border:1px solid #ffffff32;border-bottom:0;background:#17171bf5;background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--tint) 19%,transparent),transparent 65%),#18181bec;-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 -16px 50px #0006,inset 0 1px #fff2}
+#liveSheet:is([data-kind=run],[data-kind=session],[data-kind=training],[data-kind=done]){--tint:#baff56}
+#liveSheet:is([data-kind=cook],[data-kind=recipe],[data-kind=shop]){--tint:#ffb453}
+#liveSheet:is([data-kind=body],[data-kind=read]){--tint:#64d9ff}
+#liveSheet::before{display:none}
+#liveSheet::backdrop{background:#0007}
+.liveGrip{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;position:relative;touch-action:none;padding:14px 14px 0;color:#fffc;font-size:11px;font-weight:700;letter-spacing:2px;user-select:none;-webkit-user-select:none}
+.liveGrip:before{content:"";position:absolute;top:9px;left:calc(50% - 20px);width:40px;height:5px;background:#ffffff50;border-radius:10px}
+.liveGrip button{padding:0 0 7px;font-size:26px;background:#ffffff17;border-radius:50%;width:44px;height:44px}
+.liveBody{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;text-align:center;padding:8px 20px calc(24px + env(safe-area-inset-bottom))}
+.liveBody h1{font-size:28px;line-height:1.13;letter-spacing:-.8px;margin:6px 0 12px;overflow-wrap:anywhere}
+.liveBody .wide,.liveBody label{margin:0}
+.liveBody label,.liveBody .dailyStats,.liveBody .recipeFocus{text-align:left}
+.liveBody .recipeFocus{font-size:21px;line-height:1.42}
+.liveBody .dailyStats{margin:0 auto 12px;width:100%;max-width:370px}
+.liveEmblem{display:grid;place-items:center;margin:auto;width:66px;height:66px;color:var(--tint);border-radius:50%;background:#ffffff10;box-shadow:inset 0 1px #fff3}
+.liveEmblem svg{width:34px;height:34px}
+#liveClock{font-size:clamp(36px,14vw,64px);font-weight:650;font-variant-numeric:tabular-nums;color:var(--tint);letter-spacing:-.04em}
+.liveItems{display:grid;gap:8px}
+.liveItems .shelf{display:flex;justify-content:space-between;text-align:left;gap:16px;background:#ffffff10;padding:14px;border-radius:16px}
+.liveItems .shelf b{color:var(--tint)}
+@media(min-width:801px) and (pointer:fine){
+ #mini{visibility:visible;opacity:1;transform:translateX(-50%);bottom:20px;display:block}
+ #mini button:not(.miniDay){display:none}
+ #mini .miniDay{pointer-events:auto;width:100%}
+ main{padding-bottom:110px}
+}
+.daily .projectedEnd{display:block;margin-top:3px;font-size:11px;font-weight:400;letter-spacing:-.1px;color:#a8a8af;line-height:1.25}
+.daily>.spread:first-child{flex-wrap:wrap;gap:4px}
+.daily .dateStamp{margin-left:auto}
+@media(max-width:375px){.daily .projectedEnd{font-size:10px}.daily h2{font-size:19px}}

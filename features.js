@@ -43,7 +43,7 @@ const miles=n=>(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFr
 const runSum=rows=>rows.reduce((a,r)=>a+r.target,0)
 function runToday(){const k=dateKey();return runDates.find(r=>r.key>=k)||runDates[364]}
 let runIndex
-function showRun(i){runIndex=i;runView()}
+function showRun(i){runIndex=i;runView();drawMini(dockIndex())}
 function runMonth(m){showRun(runDates.find(r=>r.month===m).i)}
 function logRun(i){
  const r=runDates[i]
@@ -62,7 +62,10 @@ function runView(){
 function installFeatures(){
  browse=daySelector
  $('#settings').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5" stroke-width="3"/></svg>'
- setupLaunch();connectWidgets();enableSwipes();trackScroll()
+ setupLaunch();connectWidgets();enableSwipes();trackScroll();installActivity()
+ const oldMark=mark
+ mark=(i,v)=>{oldMark(i,v);if(v&&i<2)delete day()['timer'+i]}
+ runTimer=i=>{if(!active())return;clockStart(i);if(day()['timer'+i])modal.close();else detail(i)}
  const originalGo=go
  photoList=attemptPhotos
  gallery=attemptGallery
@@ -73,6 +76,8 @@ function installFeatures(){
  render=()=>{
  nativeHeader()
  if(tab===0){releaseGallery();summaryToday()}
+ else if(tab===7){releaseGallery();trainingView()}
+ else if(tab===8){releaseGallery();measurementView()}
  else if(tab!==6)originalRender()
  else {releaseGallery();runView()}
  drawDock()
@@ -116,9 +121,9 @@ else photos.forEach((p,i)=>loadPic($('#pic'+i),p))}
 
 const destinations=[
  ['Today',0,[['Checklist',0],['Run the Date',6]]],
- ['Training',1,[]],
+ ['Training',1,[['Workouts',1],['Workout log',7]]],
  ['Nutrition',3,[['Meals',3,0],['Recipes',3,1],['Groceries',3,2],['Pantry',5]]],
- ['Progress',4,[['Photos',4],['History',2]]]
+ ['Progress',4,[['Photos',4],['History',2],['Measurements',8]]]
 ]
 const dockIcons=[
  'M2 10.7Q2 10 3 9L10.6 2.7Q12 1.5 13.4 2.7L21 9Q22 10 22 10.7V20Q22 22 20 22H15V15H9V22H4Q2 22 2 20Z',
@@ -126,7 +131,7 @@ const dockIcons=[
  'M4 2h1v6h1.7V2H8v6h1.7V2H11v7q0 2-2.3 3v9a1.4 1.4 0 0 1-2.8 0v-9Q4 11 4 9ZM19 2q-5 1-5 11h3v8a1.4 1.4 0 0 0 2.8 0V3q0-1-.8-1',
  'M3 14q0-1 1-1h2q1 0 1 1v7H3zM10 9q0-1 1-1h2q1 0 1 1v12h-4zM17 4q0-1 1-1h2q1 0 1 1v17h-4z'
 ]
-function dockIndex(){return [0,1,3,2,3,2,0][tab]}
+function dockIndex(){return [0,1,3,2,3,2,0,1,3][tab]}
 function selectDock(i){
  const dest=destinations[i],direction=i-dockIndex()
  if(!dest)return
@@ -340,15 +345,16 @@ function drawMini(i){
  const d=day(),n=d?count(d):0
  const label=d?'Day '+counterValue(S.days.length)+' · '+counterValue(n)+'/6':'75 Hard'
  const nextTask=d?(names[d.ok.findIndex(v=>!v)]||'Day complete'):'View today'
- $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="selectDock(0)"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
+ $('#mini').innerHTML='<button aria-label="Show tabs, '+destinations[i][0]+'" onclick="expandDock()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+dockIcons[i]+'" fill="currentColor"/></svg></button><button class="miniDay" onclick="openActivity()"><svg viewBox="0 0 30 30" class="miniGauge" aria-hidden="true" fill="none" stroke-width="4.5"><circle cx="15" cy="15" r="12" stroke="#ffffff30"/><circle class="miniArc" cx="15" cy="15" r="12" stroke="#64d9ff" stroke-linecap="round" transform="rotate(-90 15 15)" stroke-dasharray="'+(n*Math.PI*4)+' 76" opacity="'+(n?1:0)+'"/></svg><span>'+label+'<small>'+nextTask+'</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>'+'</button><button aria-label="Settings" onclick="settings()">'+icon(3)+'</button>'
  animateMini(d,n)
  if(d)animateMeter($('#mini').querySelector?.('.miniDay'),'bottom',S,[S.days.length,n])
  else delete meterHistory.bottom
+ paintLiveCard()
 }
 function trackScroll(){
  let anchor=0
  window.addEventListener('scroll',()=>{
- if(modal.open)return
+ if(modal.open||livePanel?.open)return
  const top=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-window.innerHeight))
  if(top<=48||top<anchor-14){expandDock();anchor=top}
  else if(top>anchor+28){
@@ -377,7 +383,7 @@ function summaryToday(){
  const total=timeline().filter(x=>count(x)===6).length
  const sub=[d.custom0||items[0],d.custom1||items[1],d.meals.filter(Boolean).length+' of 5 meals logged · No alcohol',d.water+' / 128 fl oz',d.book+' · pp. '+(d.start+1)+'–'+(d.start+10),d.photo?'Saved on this device':'Private · On this device']
  const action=editing()?btn('Return to Day '+(n+1),'resumeDay()','primary'):S.finished?btn('View final report','go(2)','primary'):pendingDay()?btn('Review day','review()','primary'):day()&&c===6?btn(n===75?'Finish challenge':'Advance to Day '+(n+1),'closeDay()','primary'):day()?'<small>'+icon(12)+(d.date>dateKey()?'Started early · ':'')+'Closes at 3 am</small>':btn('Start challenge','begin()','primary')
- const stats='<section class="box daily"><div class="spread"><h2>Day '+n+' <span>of 75</span></h2><span class="dateStamp">'+pretty(d.date)+'</span></div>'+activityDial(d)+'<div class="dayAction">'+action+'</div></section>'
+ const stats='<section class="box daily"><div class="spread"><h2>Day '+n+' <span>of 75</span></h2><span class="dateStamp">'+pretty(d.date)+'<small class=projectedEnd>'+(S.finished?'Finished':'Projected finish')+' · '+projectedEnd(d.date,n)+'</small></span></div>'+activityDial(d)+'<div class="dayAction">'+action+'</div></section>'
  const tasks='<section class="box tasks"><div class="spread"><h2>Daily checklist</h2><b>'+c+' of 6</b></div>'+names.map((name,i)=>'<div class="row '+(d.ok[i]?'done':'')+'"><button class="info" onclick="detail('+i+')"><span class="tile">'+icon(i+4)+'</span><span><b>'+name+'</b><small>'+esc(sub[i])+(i<2&&slotMode(d,i)!==activeMode()?' · '+modes[slotMode(d,i)]:'')+'</small></span></button><button class="check" aria-label="Toggle '+name+'" aria-pressed="'+d.ok[i]+'" '+(S.finished?'disabled':'')+' onclick="toggle('+i+')"><i>'+(d.ok[i]?icon(10):'')+'</i></button></div>').join('')+'</section>'
  const waterBox=hydrationBox(d)
  const calendar='<section class="box"><div class="spread"><h2>Challenge progress</h2><span class="mint">'+Math.floor(total*100/75)+'%</span></div>'+dayGrid()+'<div class="spread muted"><span>'+total+' days complete</span><span>75 days</span></div></section>'
@@ -395,7 +401,7 @@ function nativeHeader(){
  const title=destinations[dockIndex()][0]
  $('#pageTitle').textContent=title
  $('#sectionHint').textContent=['75 Hard','Workout plan','Meal plan','Your journey'][dockIndex()]
- main.setAttribute?.('data-screen',['today','training','history','nutrition','photos','pantry','runs'][tab])
+ main.setAttribute?.('data-screen',['today','training','history','nutrition','photos','pantry','runs','trainingLog','measurements'][tab])
 }
 
 // Keep visual progress independent of the log so a redraw can resume mid-sweep.
@@ -661,6 +667,12 @@ function connectWidgets(){
  water=updateWater
  detail=i=>{
  oldDetail(i)
+ if(i<2&&day()){
+ const note=$('#notes')
+ if(note)note.oninput=()=>{day().notes[i]=note.value;save()}
+ modal.querySelector?.('.spread')?.insertAdjacentHTML?.('afterend',btn('Log exercise','trainingForm(-1,'+i+')'))
+ }
+ if(i===4&&day()&&!day().ok[4]){readingDay=day();drawMini(dockIndex())}
  if(i===3){
  const input=modal.querySelector?.('#oz')
  if(input){input.removeAttribute('max');input.step='0.1';input.inputMode='decimal';input.parentNode.firstChild.textContent='Logged fl oz'}
@@ -679,6 +691,7 @@ function connectWidgets(){
  }
  foodView=()=>{
  oldFood()
+ if(tab===3&&foodTab===2)drawMini(dockIndex())
  const d=timeline()[view-1]
  if(foodTab===0&&d)animateMeter(main.querySelector?.('.meter'),'nutrition',d,sumStats(view,d),sumStats(view)[0])
  }
@@ -726,4 +739,314 @@ function setupLaunch(){
  foodTab=chosen.food
  preview=activeMode()
  view=S.days.length||1
+}
+
+// Independent, device-local history, included in the existing log backup.
+const bodyFields=[['Weight','lb'],['Waist','in'],['Body fat','%'],['Chest','in'],['Upper arm','in'],['Thigh','in']]
+let metricIndex=0
+function logDate(){return day()?.date||dateKey()}
+function dateField(date){return '<label>Date<input name="date" type="date" required value="'+esc(date)+'"></label>'}
+function numberField(label,name,value='',attributes=''){
+ return '<label>'+label+'<input type="number" inputmode="decimal" name="'+name+'" min="0" step="any" '+attributes+' value="'+esc(value??'')+'"></label>'
+}
+function entryActions(kind,i){
+ return '<div class="entryActions">'+btn('Edit',kind+'Form('+i+')','soft')+btn('Delete','deleteEntry('+i+','+(kind==='body')+')','danger')+'</div>'
+}
+function deleteEntry(i,body){
+ const list=body?S.measurements:S.trainingLog
+ if(!list?.[i]||!confirm('Delete this '+(body?'measurement':'workout entry')+' from '+pretty(list[i].date)+'?'))return
+ list.splice(i,1);save();render()
+}
+function sortedLog(list=[]){return list.map((row,i)=>({row,i})).sort((a,b)=>b.row.date.localeCompare(a.row.date)||b.i-a.i)}
+function bodyForm(index=-1){
+ const row=S.measurements?.[index]
+ pop(row?'Edit measurements':'Add measurements','<form class="logForm" onsubmit="event.preventDefault();saveBody(this,'+index+')">'+dateField(row?.date||logDate())+'<div class="formGrid">'+bodyFields.map(([label,unit],j)=>numberField(label+' ('+unit+')','m'+j,row?.values[j],unit==='%'?'max="100"':'')).join('')+'</div><small>Fill in any measurements you took. Blank fields stay unrecorded.</small><button class="wide primary">Save measurements</button></form>')
+}
+function saveBody(form,index){
+ const date=form.elements.date.value,values=bodyFields.map((_,j)=>{const v=form.elements['m'+j].value;return v===''?null:Number(v)})
+ if(!date||!values.some(x=>x!==null)||values.some(v=>v!==null&&(!Number.isFinite(v)||v<=0))||values[2]>100)return alert('Enter at least one positive measurement. Body fat cannot exceed 100%.')
+ const list=S.measurements??=[],duplicate=list.findIndex(r=>r.date===date)
+ if(duplicate>=0&&duplicate!==index){
+ if(index>=0)return alert('That date already has a record. Edit it directly.')
+ if(!confirm('Update the measurements you filled in for '+pretty(date)+'?'))return
+ values.forEach((v,i)=>{if(v!==null)list[duplicate].values[i]=v})
+ }else if(index>=0)list[index]={date,values}
+ else list.push({date,values})
+ if(values[metricIndex]===null)metricIndex=values.findIndex(v=>v!==null)
+ save();modal.close();go(8)
+}
+function trendData(index){
+ return sortedLog(S.measurements).reverse().filter(({row})=>Number.isFinite(row.values[index])).map(({row})=>({date:row.date,v:row.values[index]}))
+}
+function trendGraphic(rows){
+ if(rows.length<2)return '<p class="muted space">Log on two dates to see the trend.</p>'
+ const values=rows.map(r=>r.v),lo=Math.min(...values),hi=Math.max(...values),start=Date.parse(rows[0].date),end=Date.parse(rows.at(-1).date)
+ const points=rows.map(({v,date})=>[8+304*(Date.parse(date)-start)/(end-start||1),hi===lo?58:108-100*(v-lo)/(hi-lo)])
+ return '<svg class="trendChart" viewBox="0 0 320 116" role="img" aria-label="'+bodyFields[metricIndex][0]+' trend"><path d="M8 8H312M8 58H312M8 108H312" stroke="#ffffff22"/><polyline points="'+points.map(p=>p.join(',')).join(' ')+'" stroke="currentColor" stroke-width="3" stroke-linejoin="round" fill="none"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3.5" fill="currentColor"/>').join('')+'</svg><div class="spread"><small>'+pretty(rows[0].date)+'</small><small>'+pretty(rows.at(-1).date)+'</small></div>'
+}
+function measurementView(){
+ const sorted=sortedLog(S.measurements),rows=trendData(metricIndex),lastPoint=rows.at(-1),delta=rows.length>1?roundAmt(lastPoint.v-rows[0].v):0,unit=bodyFields[metricIndex][1]
+ main.innerHTML='<div class="spread space"><h2>Body measurements</h2>'+btn('+ Add','bodyForm()','primary')+'</div><section class="box metricCard"><select aria-label="Trend metric" onchange="metricIndex=+this.value;measurementView()">'+bodyFields.map(([name],i)=>'<option value="'+i+'" '+(i===metricIndex?'selected':'')+'>'+name+'</option>').join('')+'</select><div class="water">'+(lastPoint?lastPoint.v:'—')+' <span>'+unit+'</span></div>'+(rows.length>1?'<b class="mint">'+(delta>0?'+':'')+delta+' '+(unit==='%'?'percentage points':unit)+' since first entry</b>':'')+trendGraphic(rows)+'</section><section class="box"><h2>Entries</h2><small class="space">Saved on this device across challenge attempts.</small>'+sorted.map(({row,i})=>'<details class="entry"><summary>'+pretty(row.date)+'<small>'+row.values.map((v,j)=>v==null?'':bodyFields[j][0]+' '+Number(v)+' '+bodyFields[j][1]).filter(Boolean).join(' · ')+'</small></summary>'+entryActions('body',i)+'</details>').join('')+'</section>'
+}
+function workoutTitle(i){
+ const d=day()
+ return d?(d['custom'+i]||forDay(d,S.days.length-1)[i]):'Workout'
+}
+function setLine(reps='',weight=''){
+ return '<div class="setLine">'+numberField('Reps','reps',reps,'required')+numberField('Load (lb)','weight',weight)+'<button type="button" aria-label="Remove set" onclick="this.parentNode.remove()">−</button></div>'
+}
+function appendSet(){
+ const items=modal.querySelectorAll('.setLine'),last=items[items.length-1]
+ $('#sets').insertAdjacentHTML('beforeend',setLine(last?.querySelector('[name=reps]').value,last?.querySelector('[name=weight]').value))
+ $('#sets').lastElementChild.querySelector('input').focus()
+}
+function toggleLogType(form){
+ const cardio=form.elements.kind.value==='cardio'
+ for(const el of form.querySelectorAll('fieldset'))el.hidden=el.disabled=el.dataset.kind!==(cardio?'cardio':'strength')
+}
+function trainingForm(index=-1,slot=-1,run=false){
+ const row=S.trainingLog?.[index],cardio=row?row.kind==='cardio':run||slot===0
+ const name=row?.name??(run?'Run':slot===0?workoutTitle(0):'')
+ const elapsed=slot>=0&&day()?.['timer'+slot]?Math.max(0,Math.round((Date.now()-day()['timer'+slot])/60000)):''
+ const examples=[...new Set((S.trainingLog||[]).map(r=>r.name))]
+ pop(row?'Edit workout':'Log workout','<form class="logForm" onsubmit="event.preventDefault();saveTraining(this,'+index+')">'+dateField(row?.date||(run?dateKey():logDate()))+'<label>Type<select class="wide" name="kind" onchange="toggleLogType(this.form)"><option value="strength">Strength</option><option value="cardio" '+(cardio?'selected':'')+'>Cardio</option></select></label><label>Exercise<input name="exercise" maxlength="80" placeholder="Exercise name" required list="moves" value="'+esc(name)+'"></label><datalist id="moves">'+examples.map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist><fieldset data-kind="strength" '+(cardio?'disabled hidden':'')+'><legend>Sets</legend><div id="sets">'+(row?.sets?.length?row.sets.map(s=>setLine(s.reps,s.weight)).join(''):setLine())+'</div><button type="button" class="soft wide" onclick="appendSet()">+ Add set</button><small>Leave load blank for bodyweight.</small></fieldset><fieldset data-kind="cardio" '+(cardio?'':'disabled hidden')+'>'+numberField('Duration (minutes)','minutes',row?.minutes??elapsed,'required')+numberField('Distance (miles, optional)','distance',row?.distance)+'</fieldset><label>Notes<textarea name="memo" maxlength="1000">'+esc(row?.note||'')+'</textarea></label><button class="primary wide">Save workout</button><small>Logging keeps your checklist separate.</small></form>')
+}
+function saveTraining(form,index){
+ const f=form.elements,row={date:f.date.value,name:f.exercise.value.trim(),kind:f.kind.value,note:f.memo.value.trim()}
+ if(!row.name||!row.date)return alert('Choose a date and exercise.')
+ if(row.kind==='strength'){
+ row.sets=Array.from(form.querySelectorAll('.setLine'),line=>{
+ const val=k=>line.querySelector('[name='+k+']').value
+ return {reps:Number(val('reps')),weight:Number(val('weight'))}
+ })
+ if(!row.sets.length||row.sets.some(s=>!Number.isSafeInteger(s.reps)||s.reps<1||!Number.isFinite(s.weight)||s.weight<0))return alert('Add a set with whole reps and a nonnegative load.')
+ }else{
+ row.minutes=Number(f.minutes.value);row.distance=Number(f.distance.value)
+ if(!Number.isFinite(row.minutes)||row.minutes<=0||!Number.isFinite(row.distance)||row.distance<0)return alert('Enter a positive duration and a nonnegative distance.')
+ }
+ const list=S.trainingLog??=[]
+ if(index<0)list.push(row);else list[index]=row
+ save();modal.close();go(7)
+}
+function timeLabel(seconds){
+ const v=Math.max(0,Math.round(seconds))
+ return Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
+}
+function workoutSummary(row){
+ if(row.kind==='cardio')return row.minutes+' min'+(row.distance?' · '+row.distance+' mi · '+timeLabel(row.minutes*60/row.distance)+'/mi':'')
+ return row.sets.map(s=>s.reps+' × '+(s.weight?s.weight+' lb':'bodyweight')).join(' · ')
+}
+function bestLifts(){
+ const best=new Map()
+ for(const row of S.trainingLog||[]){
+ if(row.kind!=='strength')continue
+ const key=row.name.trim().toLowerCase()
+ for(const set of row.sets){
+ const prev=best.get(key)
+ if(!prev||set.weight>prev.weight||set.weight===prev.weight&&set.reps>prev.reps)best.set(key,{name:row.name,...set})
+ }
+ }
+ return [...best.values()]
+}
+function trainingView(){
+ const rows=sortedLog(S.trainingLog),best=bestLifts()
+ main.innerHTML='<div class="spread space"><h2>Workout log</h2>'+btn('+ Log','trainingForm()','primary')+'</div>'+(best.length?'<section class="box"><h2>Personal records</h2><small class="space">Heaviest set per exercise, then most reps at that load.</small>'+best.map(r=>'<div class="spread entry"><b>'+esc(r.name)+'</b><span class="mint">'+r.reps+' × '+(r.weight?r.weight+' lb':'bodyweight')+'</span></div>').join('')+'</section>':'')+'<section class="box"><h2>Sessions</h2><small class="space">Strength and cardio entries stay on this device across attempts.</small>'+rows.map(({row,i})=>'<details class="entry"><summary><b>'+esc(row.name)+'</b><small>'+pretty(row.date)+' · '+workoutSummary(row)+'</small></summary><p class="copy">'+esc(row.note)+'</p>'+entryActions('training',i)+'</details>').join('')+(!rows.length?btn('Log your first workout','trainingForm()'):'')+'</section>'
+}
+// The live sheet animates between the floating control and the expanded bounds.
+let readingDay,livePanel,liveClosing=false,liveMotion,liveOrigin,liveKind=''
+function activeSession(){
+ const d=day()
+ if(!d||S.finished)return -1
+ return [0,1].filter(i=>!d.ok[i]&&d['timer'+i]).sort((a,b)=>d['timer'+b]-d['timer'+a])[0]??-1
+}
+function runningSeconds(){return Math.floor((Date.now()-S.liveRun.started)/1000)}
+function kitchenTime(){return S.cooking?.until?timeLabel((S.cooking.until-Date.now())/1000):''}
+function groceryStatus(){
+ const list=needList(),all=Object.keys(list),remaining=all.filter(k=>list[k].num)
+ return {left:remaining,all:all.length,list}
+}
+function getLiveCard(){
+ const d=day(),i=activeSession()
+ if(S.liveRun)return ['run','Running',timeLabel(runningSeconds())+' · '+Number(S.liveRun.miles)+' mi',4]
+ if(i>=0)return ['session',workoutTitle(i),clock(i)+' · '+(i?'Indoor':'Outdoor'),5]
+ if(S.cooking)return ['cook',foodNames[S.cooking.id],kitchenTime()||'Step '+(S.cooking.step+1),6]
+ if(tab===3&&foodTab===2){
+ const g=groceryStatus()
+ return ['shop','Groceries',g.left.length?g.left.length+' of '+g.all+' remaining':'List covered',13]
+ }
+ if(tab===3&&foodTab===1)return ['recipe','Cook along','Day '+view+' · Select a recipe',6]
+ if(tab===6){const r=runDates[runIndex]||runToday();return ['runReady','Run the Date',miles(r.target)+' mi · '+pretty(r.key),4]}
+ if(tab===7)return ['training','Workout log','Add an exercise',5]
+ if(tab===8)return ['body','Measurements','Record or review changes',2]
+ if(d&&count(d)===6)return ['done','Day '+S.days.length+' complete','6 of 6 · Review day',10]
+ if(d&&!d.ok[4]&&(readingDay===d||d.ok.findIndex(v=>!v)===4))return ['read',d.book,'Pages '+(d.start+1)+'–'+(d.start+10),8]
+ return null
+}
+function paintLiveCard(){
+ const card=getLiveCard(),box=$('#mini').querySelector?.('.miniDay')
+ if(!box||!card||!box.dataset)return
+ const [kind,title,line,symbol]=card
+ box.dataset.live=kind
+ if(kind==='done'){box.classList.add('allDone');return}
+ const text=box.querySelector('span')
+ if(!text)return
+ text.innerHTML='<b class="liveTitle">'+esc(title)+'</b><small id="liveLine">'+esc(line)+'</small>'
+ box.classList.toggle('allDone',kind==='done')
+}
+function refreshActivity(){
+ drawMini(dockIndex())
+ if(livePanel?.open&&!liveClosing)fillActivity()
+}
+function liveTimerTick(){
+ if(!S.liveRun&&activeSession()<0&&!S.cooking?.until)return
+ const line=$('#liveLine'),card=getLiveCard()
+ if(line&&card)line.textContent=card[2]
+ const timer=$('#liveClock')
+ if(timer&&livePanel?.open){
+ if(liveKind==='session')timer.textContent=clock(activeSession())
+ if(liveKind==='run'){
+ timer.textContent=timeLabel(runningSeconds())
+ const pace=$('#livePace')
+ if(pace)pace.textContent=S.liveRun.miles?timeLabel(runningSeconds()/S.liveRun.miles)+' /mi':'Enter miles for pace'
+ }
+ if(liveKind==='cook'&&S.cooking?.until)timer.textContent=kitchenTime()==='0:00'?'Time’s up':kitchenTime()
+ }
+}
+function liveAction(code){closeActivity(code)}
+function openLogFromTimer(i){trainingForm(-1,i)}
+function clockStart(i){
+ if(!active())return
+ const d=day()
+ if(d.ok[i])return
+ if(d['timer'+i]){if(!confirm('Reset this workout timer?'))return;delete d['timer'+i]}
+ else{
+ const ongoing=activeSession()
+ if(ongoing>=0||S.liveRun)return msg('Finish or reset the active timer first.')
+ d['timer'+i]=Date.now()
+ }
+ save();refreshActivity()
+}
+function beginTrackedRun(){
+ if(activeSession()>=0||S.liveRun)return
+ S.liveRun={started:Date.now(),date:dateKey(),miles:0};save();refreshActivity()
+}
+function updateDistance(value){
+ const v=Number(value)
+ if(!S.liveRun||!Number.isFinite(v)||v<0)return
+ S.liveRun.miles=v;save();liveTimerTick()
+}
+function finishTrackedRun(store){
+ const run=S.liveRun
+ if(!run)return
+ if(store){
+ if(!run.miles)return alert('Enter your distance in miles first.')
+ const rows=S.trainingLog??=[]
+ rows.push({date:run.date,name:'Run',kind:'cardio',distance:run.miles,minutes:Math.max(.01,roundAmt(runningSeconds()/60)),note:'Timed run'})
+ }else if(!confirm('Discard this run timer?'))return
+ delete S.liveRun;save();refreshActivity();if(store)liveAction(()=>go(7))
+}
+function cookStart(j){
+ const id=mealIds(view)[j]
+ S.cooking={id,step:0,until:0};save();refreshActivity()
+}
+function cookChange(change){
+ const c=S.cooking
+ if(!c)return
+ if(change==='end')delete S.cooking
+ else if(change==='timer'){const min=Number($('#cookMins').value);if(!Number.isFinite(min)||min<=0)return alert('Enter minutes.');c.until=Date.now()+60000*min}
+ else if(change==='cancel')c.until=0
+ else c.step=Math.max(0,Math.min(method(c.id).length-1,c.step+change))
+ save();refreshActivity()
+}
+function liveButtons(){
+ const d=day(),i=activeSession(),card=getLiveCard()
+ liveKind=card?.[0]||'daily'
+ const act=(label,action,primary=false)=>btn(label,'liveAction(()=>{'+action+'})',(primary?'primary':'soft')+' wide')
+ const clockFace=text=>'<div id="liveClock">'+text+'</div>'
+ switch(liveKind){
+ case 'session':return clockFace(clock(i))+'<p>'+(i?'Indoor':'Outdoor')+' · 45 minutes</p>'+act('Log exercise','openLogFromTimer('+i+')',true)+act('Instructions and notes','detail('+i+')')+act('Mark complete','toggle('+i+')')+btn('Reset timer','clockStart('+i+')','danger wide')
+ case 'runReady':return '<p>'+esc(card[2])+'</p>'+btn('Start run timer','beginTrackedRun()','primary wide')+act('Log a completed run','trainingForm(-1,-1,true)')+'<small>Enter miles manually. Run the Date stays separate from your workout log.</small>'
+ case 'run':return clockFace(timeLabel(runningSeconds()))+'<b id="livePace"></b><label>Miles so far<input type="number" inputmode="decimal" min="0" step="any" value="'+(Number(S.liveRun.miles)||'')+'" oninput="updateDistance(this.value)"></label>'+btn('End and log run','finishTrackedRun(true)','primary wide')+btn('Discard run','finishTrackedRun(false)','danger wide')
+ case 'shop':{
+ const g=groceryStatus()
+ return '<h2>'+g.left.length+' of '+g.all+' remaining</h2><div class="liveItems">'+g.left.map(k=>'<button class="shelf" onclick="liveAction(()=>askPurchase(\''+k+'\',{checked:true}))"><span>'+esc(foodLabel(k))+'</span><b>'+esc(g.list[k].buy)+'</b></button>').join('')+'</div>'+act('View pantry','go(5)')
+ }
+ case 'recipe':return mealIds(view).map((id,j)=>btn(esc(foodNames[id]),'cookStart('+j+')')).join('')
+ case 'cook':{
+ const c=S.cooking,steps=method(c.id)
+ return '<small>Step '+(c.step+1)+' of '+steps.length+'</small><p class="recipeFocus">'+esc(String(steps[c.step]))+'</p><div class="tabs">'+(c.step?btn('Back','cookChange(-1)','soft'):'')+(c.step<steps.length-1?btn('Next','cookChange(1)','primary'):'')+'</div>'+(c.until?clockFace(kitchenTime())+btn('Cancel timer',"cookChange('cancel')"):'<label>Minutes<input id="cookMins" type="number" inputmode="decimal" value="5" min=".1" step="any"></label>'+btn('Start timer',"cookChange('timer')"))+btn('Finish cooking',"cookChange('end')",'primary wide')
+ }
+ case 'training':return act('Log workout','trainingForm()',true)+[0,1].map(j=>d&&!d.ok[j]?btn('Start '+(j?'indoor':'outdoor')+' timer','clockStart('+j+')'):'').join('')
+ case 'body':return act('Add measurements','bodyForm()',true)+act('View trends','go(8)')
+ case 'read':return '<h2>Pages '+(d.start+1)+'–'+(d.start+10)+'</h2>'+act('Reading details','detail(4)')+act('Mark reading complete','toggle(4)',true)
+ case 'done':return activityDial(d).replaceAll('dial','liveDial')+act(S.finished?'View final report':'Review day',S.finished?'go(2)':'go(0)',true)
+ default:return d?activityDial(d).replaceAll('dial','liveDial')+'<div class="liveItems">'+names.map((name,j)=>act((d.ok[j]?'✓ ':'')+name,'detail('+j+')')).join('')+'</div>':act('Start challenge','begin()',true)
+ }
+}
+function fillActivity(){
+ const card=getLiveCard(),title=card?.[1]||('Day '+(S.days.length||1)),symbol=card?.[3]??0
+ livePanel.innerHTML='<div class="liveGrip"><button aria-label="Collapse" onclick="closeActivity()">⌄</button><span>DISCIPLINA</span><span></span></div><div class="liveBody"><div class="liveEmblem">'+icon(symbol)+'</div><h1>'+esc(title)+'</h1>'+liveButtons()+'</div>'
+ livePanel.scrollTop=0
+ livePanel.dataset.kind=liveKind
+ liveTimerTick()
+}
+function sheetFrames(){
+ const a=liveOrigin,b=livePanel.getBoundingClientRect()
+ const dx=a.left+a.width/2-b.left-b.width/2,dy=a.top+a.height/2-b.top-b.height/2
+ return [{transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+(a.width/b.width)+','+(a.height/b.height)+')',borderRadius:'80px',opacity:.72},{transform:'translate3d(0,0,0) scale(1)',borderRadius:'32px',opacity:1}]
+}
+function openActivity(){
+ if(!livePanel||livePanel.open)return
+ const pill=$('#mini .miniDay')
+ liveOrigin=pill.getBoundingClientRect()
+ fillActivity()
+ livePanel.showModal()
+ if(livePanel.animate&&motionAllowed()){
+ liveMotion=livePanel.animate(sheetFrames(),{duration:430,easing:'cubic-bezier(.18,.84,.26,1.055)'})
+ livePanel.querySelector('.liveBody').animate([{opacity:0,transform:'translateY(28px)'},{opacity:1,transform:'none'}],{duration:330,delay:85,fill:'backwards',easing:'ease-out'})
+ }
+}
+function closeActivity(after,offset=0){
+ if(!livePanel?.open||liveClosing)return
+ liveClosing=true
+ const finish=()=>{livePanel.close();liveClosing=false;livePanel.innerHTML='';if(typeof after==='function')after()}
+ liveMotion?.cancel()
+ if(!livePanel.animate||!motionAllowed())return finish()
+ liveOrigin=$('#mini .miniDay').getBoundingClientRect()
+ const frames=sheetFrames().reverse()
+ if(offset)frames[0].transform='translateY('+offset+'px)'
+ const anim=livePanel.animate(frames,{duration:310,easing:'cubic-bezier(.4,0,.25,1)'})
+ livePanel.querySelector('.liveBody').animate([{opacity:1},{opacity:0}],{duration:210,fill:'forwards'})
+ anim.onfinish=finish;anim.oncancel=finish
+}
+function installActivity(){
+ livePanel=$('#liveSheet')
+ if(!livePanel?.addEventListener)return
+ livePanel.addEventListener('cancel',e=>{e.preventDefault();closeActivity()})
+ livePanel.addEventListener('click',e=>{if(e.target===livePanel&&e.clientY<livePanel.getBoundingClientRect().top)closeActivity()})
+ let pull
+ livePanel.addEventListener('pointerdown',e=>{
+ const grip=e.target.closest('.liveGrip')
+ if(!grip||e.target.closest('button'))return
+ pull=e.clientY;grip.setPointerCapture(e.pointerId)
+ })
+ livePanel.addEventListener('pointermove',e=>{
+ if(pull===undefined)return
+ livePanel.style.transform='translateY('+Math.max(0,e.clientY-pull)+'px)'
+ })
+ function endPull(e){
+ if(pull===undefined)return
+ const offset=Math.max(0,e.clientY-pull);pull=undefined
+ livePanel.style.transform=''
+ if(offset>70&&e.type==='pointerup'){
+ closeActivity(null,offset)
+ }else if(motionAllowed())livePanel.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:220})
+ }
+ livePanel.addEventListener('pointerup',endPull)
+ livePanel.addEventListener('pointercancel',endPull)
+ setInterval(liveTimerTick,1000)
+}
+function projectedEnd(date,n){
+ const end=new Date(Date.parse(date)+(75-n)*86400000)
+ return end.toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'})
 }
