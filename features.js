@@ -646,12 +646,7 @@ function nutritionBox(n,d){
  return '<section class="box meter"><div class="spread"><div class="cap">'+(d?'Logged · Day '+n:'Preview only')+'</div>'+reset+'</div><div class="water">'+counterValue(logged[0])+' <span>'+(d?'/ '+total[0]+' kcal':'kcal planned')+'</span></div><div class="line"><div style="width:'+(d?Math.min(100,100*logged[0]/total[0]):0)+'%"></div></div>'+(logged[0]>total[0]?'<small>'+(logged[0]-total[0])+' kcal over plan</small>':'')+'<div class="macro">'+['Protein','Carbs','Fat'].map((label,i)=>'<div><small>'+label+'</small><b>'+counterValue(logged[i+1])+(d?' / '+total[i+1]:'')+' g</b></div>').join('')+'</div><small>Estimated from recipe portions. Adjust servings where available.</small></section>'
 }
 function servingRows(p,d,n=S.days.length||1){
- const log=timeline()[n-1]
- return mealIds(n).map((id,j)=>{
- const q=servingCount(log,j),adjust=d&&q&&d.usage?.[j]!=null
- const controls=adjust?'<div class="portions"><button aria-label="Remove half a serving" onclick="adjustServing('+j+',-.5)">−</button><b>'+q+(q===1?' serving':' servings')+'</b><button aria-label="Add half a serving" onclick="adjustServing('+j+',.5)">+</button></div>':''
- return '<div class="entry"><b>'+slots[j]+'</b><p>'+esc(foodNames[id])+'</p>'+nutritionLine(id)+(q!==1&&q>0?'<small>Per serving · '+q+' logged</small>':'')+controls+(d?btn(q?'✓ Logged · Undo':'Log meal','meal('+j+')',q?'primary':'soft'):q?'<small>✓ Logged</small>':'')+'</div>'
- }).join('')
+ return aresMenu.rows(n,!!d)
 }
 let miniProgress
 function animateMini(d,n){
@@ -676,7 +671,7 @@ function animateMini(d,n){
  set(from);state.frame=window.requestAnimationFrame(step)
 }
 function connectWidgets(){
- const oldPeek=peekDay,oldClose=modal.onclose,oldDetail=detail,oldFood=foodView,oldMeal=meal,oldSum=sumStats
+ const oldPeek=peekDay,oldClose=modal.onclose,oldDetail=detail,oldMeal=meal,oldSum=sumStats
  modal.onclose=()=>{clearPeekImage();oldClose?.()}
  peekDay=n=>{clearPeekImage();oldPeek(n);showPeekImage(n)}
  water=updateWater
@@ -704,12 +699,7 @@ function connectWidgets(){
  if(d?.meals[j]&&d.servings?.[j]&&active()){removeMealLog(d,j);redrawNutrition();return}
  oldMeal(j)
  }
- foodView=()=>{
- oldFood()
- if(tab===3&&foodTab===2&&$('#mini').querySelector?.('[data-live=shop]'))paintLiveCard()
- const d=timeline()[view-1]
- if(foodTab===0&&d)animateMeter(main.querySelector?.('.meter'),'nutrition',d,sumStats(view,d),sumStats(view)[0])
- }
+
 }
 
 // Keep launch preferences independent from challenge restarts and log imports.
@@ -1557,7 +1547,7 @@ const use=n=>{
  return d?.meals?.some(Boolean)?d.aresDiet===true:S.aresDiet===true
 }
 const fmt=(k,v)=>k<2&&v>=16?+(v/16).toFixed(3)+' lb':+v.toFixed(1)+' '+products[k][1]
-const amounts=r=>r[1].map((v,k)=>v?fmt(k,v)+' '+['beef','chicken','', '','tallow','cooked liver'][k]:'').filter(Boolean).join(' · ')
+const amounts=r=>r.ingredients??r[1].map((v,k)=>v?fmt(k,v)+' '+['beef','chicken','', '','tallow','cooked liver'][k]:'').filter(Boolean).join(' · ')
 const code=(n,j)=>'dc-'+cycle(n)+'-'+j
 function lookup(id){
  const m=/^dc-([0-6])-([0-4])$/.exec(id)
@@ -1586,21 +1576,44 @@ function switcher(n){
 function choose(value){
  S.aresDiet=value==='dc';save();render()
 }
+function dishes(n){
+ if(use(n))return recipes(n)
+ return mealIds(n).map(id=>{
+  const r=[foodNames[id],null,stats(id).map(x=>Math.round(x*10)/10)]
+  r.ingredients=Object.entries(menus[id]).filter(([,qty])=>qty>0).map(([key,qty])=>esc(displayQty(key,qty)+' '+foodLabel(key))).join(' · ')
+  r.originalId=id
+  return r
+ })
+}
+function foodIcon(name){
+ const s=String(name).toLowerCase()
+ if(/egg/.test(s))return 2
+ if(/chicken|turkey|poultry/.test(s))return 1
+ if(/beef|steak|pork|lamb/.test(s))return 0
+ if(/salmon|tuna|fish|shrimp|sardine|cod\b/.test(s))return 3
+ if(/milk|oil|water/.test(s))return 4
+ if(/apple|banana|berr|fruit|orange|kiwi|avocado/.test(s))return 8
+ if(/broccoli|spinach|salad|cucumber|pepper|carrot|greens|potato/.test(s))return 9
+ return 7
+}
 function rows(n,editable){
  const d=timeline()[n-1]
- return '<div class="mealStack">'+recipes(n).map((r,j)=>{
+ const dc=use(n)
+ return '<div class="mealStack">'+dishes(n).map((r,j)=>{
+ const adjust=dc?'aresMenu.change':'adjustServing'
+ const canAdjust=dc?!r[1][5]:d?.usage?.[j]!=null
  const q=servingCount(d,j)
- return '<article class="menuTile tint'+[2,0,1,3,5][j]+'"><div class="foodHeading"><span class="foodMark">'+glyph([2,0,1,3,7][j])+'</span><div><small>'+slots[j]+'</small><strong>'+r[0]+'</strong></div><b>'+r[2][0]+' kcal</b></div><p>'+amounts(r)+'</p><div class="macroKeys">'+['Protein','Carbs','Fat'].map((t,i)=>'<span>'+t+' <b>'+r[2][i+1]+'g</b></span>').join('')+'</div><div class="foodActions">'+
+ return '<article class="menuTile tint'+[2,0,1,3,5][j]+'"><div class="foodHeading"><span class="foodMark">'+glyph(dc?[2,0,1,3,7][j]:foodIcon(r[0]))+'</span><div><small>'+slots[j]+'</small><strong>'+esc(r[0])+'</strong></div><b>'+r[2][0]+' kcal</b></div><p>'+amounts(r)+'</p><div class="macroKeys">'+['Protein','Carbs','Fat'].map((t,i)=>'<span>'+t+' <b>'+r[2][i+1]+'g</b></span>').join('')+'</div><div class="foodActions">'+
  btn('Recipe','aresMenu.recipe('+n+','+j+')','soft')+
  (editable?btn(q?'✓ Logged · Undo':'Log meal','meal('+j+')',q?'primary':'soft'):q?'<small>✓ Logged</small>':'')+'</div>'+
- (editable&&q&&!r[1][5]?'<div class="portions">'+btn('−','aresMenu.change('+j+',-.5)')+'<b>'+q+' ×</b>'+btn('+','aresMenu.change('+j+',.5)')+'</div>':'')+'</article>'
+ (editable&&q&&canAdjust?'<div class="portions">'+btn('−',adjust+'('+j+',-.5)')+'<b>'+q+' ×</b>'+btn('+',adjust+'('+j+',.5)')+'</div>':'')+'</article>'
  }).join('')+'</div>'
 }
 function instructions(n,j){
- const r=recipes(n)[j]
- return '<p>'+amounts(r)+'</p><ol>'+r[3].map(t=>'<li>'+t+'</li>').join('')+'</ol>'
+ const r=dishes(n)[j],directions=r[3]||method(r.originalId)
+ return '<p>'+amounts(r)+'</p><ol>'+directions.map(t=>'<li>'+esc(String(t))+'</li>').join('')+'</ol>'
 }
-function recipe(n,j){pop(recipes(n)[j][0],instructions(n,j))}
+function recipe(n,j){pop(dishes(n)[j][0],instructions(n,j))}
 // Resolve the unlocked catalog once. All quantities in the original ledger are
 // grams except counted items. Never register unknown IDs in its product table.
 let links
@@ -1701,32 +1714,62 @@ function set(k,add,v){
  if((k===2||k===3)&&!Number.isInteger(+v))return
  moveStock(k,Number(v)-(add?0:stock(k)));save();modal.close();render()
 }
+function originalCards(){
+ const list=needList(),keys=Object.keys(list)
+ // Preserve the original shopping engine's per-cart undo state and quantity hints.
+ const sheet=document.createElement('template')
+ sheet.innerHTML=shopping()
+ const controls=new Map([...sheet.content.querySelectorAll('input[data-k]')].map(el=>[el.dataset.k,el]))
+ const cards=keys.map((key,i)=>{
+  const item=list[key],control=controls.get(key),name=foodLabel(key),icon=foodIcon(name)
+  const hint=control?.closest('.shopline')?.querySelector('small')?.textContent?.trim()
+  const description=hint||((Number.isFinite(item.need)?'Need '+displayQty(key,item.need)+' · ':'')+'Have '+displayQty(key,item.onHand||0))
+  const undo=control?.checked&&!control.disabled
+  const action=(remove,label,amount)=>'<button class="addStock" data-k="'+esc(key)+'" onclick="askPurchase(this.dataset.k,{checked:'+(!remove)+'})"><span>'+label+'</span><b>'+esc(String(amount))+'</b></button>'
+  return '<article class="marketItem tint'+(icon<6?icon:[2,0,3,1,4,5][i%6])+(item.num?'':' stocked')+'"><div class="foodHeading"><span class="foodMark">'+glyph(icon)+'</span><div><strong>'+esc(name)+'</strong><small>'+esc(description)+'</small></div>'+(item.num?'':'<b>✓ Covered</b>')+'</div>'+
+  (item.num?action(false,'＋ Add to pantry',item.buy):'')+
+  (undo?action(true,'Undo purchase','↶'):'')+'</article>'
+ }).join('')
+ return {cards,count:keys.length,left:keys.filter(k=>list[k].num).length}
+}
 function shop(){
- const {end,need,packs,cost}=basket()
- const count=need.filter(Boolean).length,left=packs.filter(Boolean).length,done=count-left
- return '<div class="tabs" data-swipe="range">'+[1,7,30].map(x=>btn(x+' day'+(x>1?'s':''),'aresMenu.range('+x+')',span===x?'primary':'soft')).join('')+'</div>'+
- '<section class="marketTotal"><div><small>Estimated checkout · Day'+(view===end?' '+view:'s '+view+'–'+end)+'</small><strong>$'+cost.toFixed(2)+'</strong><span>'+(left?left+' item'+(left===1?'':'s')+' to buy':count?'Pantry stocked':'No meals left to shop for')+'</span></div><div class="stockRing" style="--fill:'+(count?100*done/count:0)+'%"><div><b>'+done+' / '+count+'</b><small>In stock</small></div></div></section>'+
- '<div class="marketTitle"><h2>Shopping list</h2>'+btn('Pantry ›','go(5)','todayKey')+'</div><div class="marketList">'+products.map(([name,u,size,price,label],k)=>{
+ const dc=S.aresDiet
+ const {end,need,packs,cost}=dc?basket():{end:Math.min(75,view+span-1)}
+ const original=dc?null:originalCards()
+ const count=dc?need.filter(Boolean).length:original.count,left=dc?packs.filter(Boolean).length:original.left,done=count-left
+ const cards=dc?products.map(([name,u,size,price,label],k)=>{
  const num=packs[k],link=catalog()[k]
  if(!need[k])return ''
  const packText=k===1?fmt(k,num):num+' × '+label
  return '<article class="marketItem tint'+k+(num?'':' stocked')+'"><div class="foodHeading"><span class="foodMark">'+glyph(k)+'</span><div><strong>'+name+'</strong><small>Need '+fmt(k,need[k])+' · Have '+fmt(k,stock(k))+'</small></div>'+(num?'<b>$'+(Math.round((num*price+1e-8)*100)/100).toFixed(2)+'</b>':'<b>✓ Covered</b>')+'</div>'+
  (link&&k<2&&stock(k)>0?'<small>Counts '+esc(foodLabel(link.id))+' from Pantry</small>':'')+
  (num?'<button class="addStock" onclick="aresMenu.edit('+k+',true)"><span>＋ Add to pantry</span><b>'+packText+'</b></button>':'')+'</article>'
- }).join('')+'</div><details class="marketNotes"><summary>Shopping notes</summary><small>Prices are estimates for unlogged meals, rounded up to full packs where applicable. Meat weights are raw except liver. Allow 300 g cooked liver per raw pound and correct the yield in Pantry. Refrigerate promptly, use cooked meat within 3–4 days and freeze later portions.</small></details>'
+ }).join(''):original.cards
+ const heading=dc?'Estimated checkout':'Shared pantry'
+ const value=dc?'$'+cost.toFixed(2):left+' to buy'
+ const subtitle=dc&&left?left+' item'+(left===1?'':'s')+' to buy':left?count+' ingredients in total':count?'Pantry stocked':'No meals left to shop for'
+ const notes=dc?'Prices are estimates for unlogged meals, rounded up to full packs where applicable. Meat weights are raw except liver. Allow 300 g cooked liver per raw pound and correct the yield in Pantry. Refrigerate promptly, use cooked meat within 3–4 days and freeze later portions.':'Quantities reflect your shared pantry. Tap Add to pantry to confirm how much you bought. Partial purchases stay on the list until covered.'
+ return '<div class="tabs" data-swipe="range">'+[1,7,30].map(x=>btn(x+' day'+(x>1?'s':''),'aresMenu.range('+x+')',span===x?'primary':'soft')).join('')+'</div>'+
+ '<section class="marketTotal"><div><small>'+heading+' · Day'+(view===end?' '+view:'s '+view+'–'+end)+'</small><strong>'+value+'</strong><span>'+subtitle+'</span></div><div class="stockRing" style="--fill:'+(count?100*done/count:0)+'%"><div><b>'+done+' / '+count+'</b><small>In stock</small></div></div></section>'+
+ '<div class="marketTitle"><h2>Shopping list</h2>'+btn('Pantry ›','go(5)','todayKey')+'</div><div class="marketList">'+cards+'</div><details class="marketNotes"><summary>Shopping notes</summary><small>'+notes+'</small></details>'
 }
 function screen(){
  const n=view,i=cycle(n),d=timeline()[n-1]
- const intro='<div class="box"><div class="cap">'+(n<=7?'Adjustment · '+n+' of 7':'Rotation · '+(i+1)+' of 7')+'</div><p>'+(n<=7?tips[i]:'Dairy-free · Approx. 2–3 g carbs')+'</p><small>Raw meat weights except liver. '+(recipes(n)[4][1][5]?'15 g cooked liver today.':'No liver today.')+' Tallow totals up to 28 g per day.</small><details><summary>Nutrition notes</summary><p>This restrictive menu is incomplete. Review vitamin C, calcium, other micronutrients and training fuel with a clinician before starting. Avoid combining liver with extra retinol, copper or liver supplements. No catch-up servings.</p></details></div>'
- main.innerHTML=switcher(n)+daySelector()+(foodTab===2?shop():intro+(foodTab===1?recipes(n).map((r,j)=>'<details class="box"><summary>'+r[0]+'</summary>'+instructions(n,j)+btn('Cook along','cookStart('+j+')','soft')+'</details>').join(''):nutritionBox(n,d)+rows(n,!!d&&d===day()&&active())))
+ const intro=!use(n)?'<div class="box"><div class="cap">Original · Day '+n+' of 75</div><p>'+mealIds(n).length+' meals planned</p><small>Portions are per serving. Logging a meal updates your shared pantry.</small><details><summary>Nutrition notes</summary><p>Calories and macros are estimates. The diet checklist is separate from your meal log.</p></details></div>':'<div class="box"><div class="cap">'+(n<=7?'Adjustment · '+n+' of 7':'Rotation · '+(i+1)+' of 7')+'</div><p>'+(n<=7?tips[i]:'Dairy-free · Approx. 2–3 g carbs')+'</p><small>Raw meat weights except liver. '+(recipes(n)[4][1][5]?'15 g cooked liver today.':'No liver today.')+' Tallow totals up to 28 g per day.</small><details><summary>Nutrition notes</summary><p>This restrictive menu is incomplete. Review vitamin C, calcium, other micronutrients and training fuel with a clinician before starting. Avoid combining liver with extra retinol, copper or liver supplements. No catch-up servings.</p></details></div>'
+ main.innerHTML=switcher(n)+daySelector()+(foodTab===2?shop():intro+(foodTab===1?dishes(n).map((r,j)=>'<details class="box"><summary>'+esc(r[0])+'</summary>'+instructions(n,j)+btn('Cook along','cookStart('+j+')','soft')+'</details>').join(''):nutritionBox(n,d)+rows(n,!!d&&d===day()&&!S.finished)))
 }
 function install(){
- const base=foodView,pantry=pantryView,log=meal,sum=sumStats,originalRows=meals,reset=resetNutrition
+ const pantry=pantryView,log=meal,sum=sumStats,reset=resetNutrition
  migrate()
- foodView=()=>{migrate();if(foodTab===2?S.aresDiet:use(view))screen();else{base();main.insertAdjacentHTML('afterbegin',switcher(view))}}
+ foodView=()=>{
+  migrate();screen()
+  if(tab===3&&foodTab===2&&$('#mini')?.querySelector?.('[data-live=shop]'))paintLiveCard()
+  const d=timeline()[view-1]
+  if(foodTab===0&&d)animateMeter(main.querySelector?.('.meter'),'nutrition',d,sumStats(view,d),sumStats(view)[0])
+ }
  pantryView=()=>{migrate();pantry();main.insertAdjacentHTML('afterbegin',switcher(view)+sharedPantry())}
  sumStats=(n,d)=>use(n)?totals(n,d):sum(n,d)
- meals=(p,d,n=S.days.length||1)=>use(n)?rows(n,!!d&&d===day()&&active()):originalRows(p,d,n)
+ meals=servingRows
  meal=j=>{const n=S.days.length;if(!use(n))return log(j);const q=servingCount(day(),j);change(j,q?-q:1)}
  resetNutrition=()=>{
  if(!use(S.days.length))return reset()
@@ -1734,5 +1777,5 @@ function install(){
  day().meals.forEach((yes,j)=>{if(yes)change(j,-servingCount(day(),j))})
  }
 }
-return {install,dismiss,use,lookup,steps,code,recipes,change,choose,recipe,edit,set,basket,range:x=>{span=x;render()}}
+return {install,rows,dismiss,use,lookup,steps,code,recipes,change,choose,recipe,edit,set,basket,range:x=>{span=x;render()}}
 })()
