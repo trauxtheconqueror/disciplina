@@ -360,3 +360,60 @@ dialog>.menuHead h2{min-width:0;overflow-wrap:anywhere}
 }
 @media(prefers-reduced-motion:reduce){#subnav.sliding .sectionGlass{transform:scale(1.15,1.05)}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){#subnav .sectionGlass{background:#090a0e}}
+
+/* Nutrition · mobile spacing and item hierarchy */
+.planChoice{margin:0 0 16px;padding:13px 16px;border-radius:21px;background:linear-gradient(115deg,#ff41640c,transparent 66%),var(--panel);box-shadow:inset 0 1px #ffffff0b}
+.planChoice label,.foodHeading,.marketTotal,.marketTitle,.foodActions,.addStock,.macroKeys{display:flex;align-items:center;gap:12px}
+.planChoice label{margin:0;position:relative;min-height:44px;cursor:pointer}
+.planChoice label:after{content:"";width:8px;height:8px;border-right:2px solid #aaaab2;border-bottom:2px solid #aaaab2;transform:rotate(45deg);margin:0 4px 4px auto;flex:none}
+.planChoice label:focus-within{outline:1px solid var(--rose);outline-offset:5px;border-radius:12px}
+.planChoice select{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.planChoice>small{display:block;margin-top:10px}
+.foodHeading>div,.planText{display:grid;min-width:0;gap:3px;flex:1}
+.planText strong,.foodHeading strong{font-size:17px;line-height:1.23;letter-spacing:-.38px;font-weight:640}
+.planText small,.foodHeading small,.marketTotal small{font-size:13px;color:#b9b9c2;line-height:1.35;margin:0}
+.foodMark{color:var(--food,#ff708a);background:color-mix(in srgb,currentColor 13%,transparent);display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:14px}
+.tint0{--food:#ff7b85}.tint1{--food:#ffbc71}.tint2{--food:#ffdc72}.tint3{--food:#69ccff}.tint4{--food:#b8a1ff}.tint5{--food:#ff8dc0}
+.marketTotal,.menuTile,.marketItem{background:linear-gradient(110deg,color-mix(in srgb,var(--food,#ff4164) 5%,transparent),transparent 64%),var(--panel);border-radius:21px;padding:16px;box-shadow:inset 0 1px #ffffff0d;min-width:0}
+.marketTotal{justify-content:space-between;padding:19px 20px;background:radial-gradient(ellipse at top left,#ff49652b,transparent 78%),#1c1c1e}
+.marketTotal strong{display:block;font-size:clamp(30px,9vw,40px);letter-spacing:-1.3px;line-height:1.2;margin:4px 0;font-weight:720}
+.marketTotal span{color:#ff899a;font-size:15px;font-weight:600}
+.stockRing{width:78px;height:78px;border-radius:50%;padding:5px;flex:none;background:conic-gradient(#adf663 var(--fill),#ffffff16 0)}
+.stockRing div{height:100%;border-radius:50%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#201e22;font-variant-numeric:tabular-nums}
+.stockRing small{font-size:11px}
+.marketTitle{justify-content:space-between;margin:13px 0 6px}
+.marketTitle h2{margin:0;font-size:21px;letter-spacing:-.65px}
+.marketTitle .todayKey{background:none;color:#ff7086;padding:10px 4px}
+.marketList,.mealStack{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.mealStack{margin-top:16px}
+.foodHeading>b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.3px}
+.marketItem>small{display:block;margin:10px 0 0}
+.marketItem.stocked .foodHeading>b{color:#b9ed86;font-size:14px}
+.marketItem .addStock{margin:14px 0 0;justify-content:space-between;padding:11px 14px;width:100%;border-radius:14px;border:none;background:#ffffff0e;min-height:44px;font-size:15px}
+.addStock span{color:#ff8398;font-weight:620;text-align:left}
+.addStock b{color:#ebebef;font-weight:530;text-align:right;font-size:14px}
+.addStock:active,.foodActions button:active{background:#ffffff20;transform:scale(.985)}
+.marketNotes{margin:16px 0}
+.menuTile p{color:#c2c2ca;font-size:15px;margin:13px 0}
+.menuTile .foodHeading small{color:var(--food);font-weight:600}
+.menuTile .foodHeading>b{font-size:14px}
+.macroKeys{justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;color:#c2c2ca}
+.macroKeys b{color:#ff7998}.macroKeys span:nth-child(2) b{color:var(--lime)}.macroKeys span:nth-child(3) b{color:var(--sky)}
+.foodActions{margin-top:15px;gap:10px}
+.foodActions button{flex:1;min-height:44px;padding:10px 6px;font-size:15px}
+.menuTile .portions{margin-top:12px}
+.planChoice~.dayPicker{margin-block:16px;gap:9px}
+.planChoice~.box+.box{margin-top:16px}
+.planChoice~.dayPicker button,.planChoice~.dayPicker select{min-height:44px}
+@media(max-width:350px){.planChoice .foodMark{display:none}.marketItem .addStock{gap:6px;flex-wrap:wrap}.marketItem .addStock b{font-size:12px}}
+@media(max-width:380px){
+ .planChoice,.marketItem,.menuTile,.marketTotal{padding:13px}
+ .foodHeading,.planChoice label{gap:8px}
+ .foodMark{width:35px;height:35px;border-radius:12px}
+ .planText strong,.foodHeading strong,.foodHeading>b{font-size:15px}
+ .marketItem .addStock{padding-inline:10px;font-size:14px}
+ .addStock b{font-size:13px}
+ .planChoice~.dayPicker{gap:6px}
+ .stockRing{width:68px;height:68px}
+}
+@media(min-width:780px){.marketList,.mealStack{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
