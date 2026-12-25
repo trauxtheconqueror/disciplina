@@ -877,7 +877,7 @@ function activeSession(){
 function runningSeconds(){return Math.floor((Date.now()-S.liveRun.started)/1000)}
 function kitchenTime(){return S.cooking?.until?timeLabel((S.cooking.until-Date.now())/1000):''}
 function groceryStatus(){
- if(aresMenu.use(view)){const {packs,need}=aresMenu.basket();return {left:packs.filter(Boolean),all:need.filter(Boolean).length}}
+ if(S.aresDiet){const {packs,need}=aresMenu.basket();return {left:packs.filter(Boolean),all:need.filter(Boolean).length}}
  const list=needList(),all=Object.keys(list),remaining=all.filter(k=>list[k].num)
  return {left:remaining,all:all.length,list}
 }
@@ -984,7 +984,7 @@ function liveButtons(){
  case 'runReady':return '<p>'+esc(card[2])+'</p>'+btn('Start run timer','beginTrackedRun()','primary wide')+act('Log a completed run','trainingForm(-1,-1,true)')+'<small>Enter miles manually. Run the Date stays separate from your workout log.</small>'
  case 'run':return clockFace(timeLabel(runningSeconds()))+'<b id="livePace"></b><label>Miles so far<input type="number" inputmode="decimal" min="0" step="any" value="'+(Number(S.liveRun.miles)||'')+'" oninput="updateDistance(this.value)"></label>'+btn('End and log run','finishTrackedRun(true)','primary wide')+btn('Discard run','finishTrackedRun(false)','danger wide')
  case 'shop':{
- if(aresMenu.use(view))return '<h2>Estimated $'+aresMenu.basket().cost.toFixed(2)+'</h2>'+act('View grocery list','render()')+act('View pantry','go(5)')
+ if(S.aresDiet)return '<h2>Estimated $'+aresMenu.basket().cost.toFixed(2)+'</h2>'+act('View grocery list','render()')+act('View pantry','go(5)')
  const g=groceryStatus()
  return '<h2>'+g.left.length+' of '+g.all+' remaining</h2><div class="liveItems">'+g.left.map(k=>'<button class="shelf" onclick="liveAction(()=>askPurchase(\''+k+'\',{checked:true}))"><span>'+esc(foodLabel(k))+'</span><b>'+esc(g.list[k].buy)+'</b></button>').join('')+'</div>'+act('View pantry','go(5)')
  }
@@ -1588,17 +1588,82 @@ function instructions(n,j){
  return '<p>'+amounts(r)+'</p><ol>'+r[3].map(t=>'<li>'+t+'</li>').join('')+'</ol>'
 }
 function recipe(n,j){pop(recipes(n)[j][0],instructions(n,j))}
-function stock(k){return Math.max(0,Number(S.dcStock?.[k])||0)}
+// Resolve the unlocked catalog once. All quantities in the original ledger are
+// grams except counted items. Never register unknown IDs in its product table.
+let links
+function catalog(){
+ if(links)return links
+ const keys=Object.keys(pack)
+ const labels=keys.map(id=>String(foodLabel(id)).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim())
+ const rules=[
+  s=>/\bbeef\b/.test(s)&&(/\b(ground|mince|minced|hamburger)\b/.test(s)||s==='beef')&&!/cooked|liver|tallow/.test(s),
+  s=>/\bchicken\b/.test(s)&&!/\b(stock|broth|bone in|cooked|rotisserie|sausage|ground|wings?|liver|whole)\b/.test(s),
+  s=>/\beggs?\b/.test(s)&&!/\b(whites?|yolks?|powder|noodles?)\b/.test(s),
+  s=>/\bsardines?\b/.test(s)&&!/\b(oil|sauce|boneless)\b/.test(s),
+  s=>/\btallow\b/.test(s),
+  s=>/\b(beef|ox)\b/.test(s)&&/\bliver\b/.test(s)&&/\bcooked\b/.test(s)&&!/\braw\b/.test(s)
+ ]
+ links=rules.map((test,k)=>{
+  const ids=keys.filter((id,i)=>test(labels[i])||(k===2&&unit(id)==='eggs'&&!/white|yolk/.test(labels[i])))
+  if(!ids.length)return null
+  const id=ids.find(x=>k===1&&/thigh/.test(labels[keys.indexOf(x)]))||ids.find(x=>k===0&&/80 20/.test(labels[keys.indexOf(x)]))||ids[0]
+  const u=unit(id)
+  const factor=k===2?(u==='eggs'?1:scale(id)):k===3?(u==='each'?scale(id):3.75*oz):k<2?oz:1
+  return factor>0&&Number.isFinite(factor)?{id,factor}:null
+ })
+ return links
+}
+function stock(k){
+ const link=catalog()[k]
+ const raw=link?(balance()[link.id]||0)/link.factor:S.pantryExtras?.[k]
+ return Math.max(0,Math.round((Number(raw)||0)*1e6)/1e6)
+}
+function moveStock(k,delta){
+ if(!Number.isFinite(delta)||Math.abs(delta)<1e-8)return
+ const link=catalog()[k]
+ if(!link){
+  S.pantryExtras??={}
+  S.pantryExtras[k]=Math.max(0,stock(k)+delta)
+  return
+ }
+ // Distinct keys keep the original grocery checkbox undo scoped to its cart.
+ const current=Number(balance()[link.id])||0
+ const amount=delta*link.factor-Math.min(0,current)
+ record(amount<0?'meal':'buy',{[link.id]:amount},'shared-'+Date.now()+'-'+k+'-'+ledger().events.length)
+}
+function migrate(){
+ if(!S.dcStock)return
+ const imported=[]
+ for(let k=0;k<products.length;k++){
+  const amount=Number(S.dcStock[k])
+  if(amount>0&&Number.isFinite(amount)){
+   const before=stock(k)
+   moveStock(k,amount)
+   if(before>0)imported.push([k,amount])
+  }
+  delete S.dcStock[k]
+ }
+ delete S.dcStock
+ if(imported.length)S.pantryMerge=imported
+ save()
+}
+function sharedPantry(){
+ const items=catalog().map((link,k)=>link?'':'<div class="entry"><b>'+products[k][0]+'</b><p>On hand '+fmt(k,stock(k))+'</p>'+btn('Edit','aresMenu.edit('+k+',false)','soft')+'</div>').join('')
+ const notice=S.pantryMerge?.length?'<section class="box"><b>Previous balances combined</b><p>Added from the carnivore list: '+S.pantryMerge.map(([k,v])=>esc(products[k][0])+' '+fmt(k,v)).join(', ')+'. If you tracked the same purchase twice, correct the count below.</p>'+btn('Dismiss','aresMenu.dismiss()','soft')+'</section>':''
+ return notice+'<section class="box"><div class="cap">Shared pantry</div><p>Both plans use these quantities. Logged meals deduct stock and undo restores it.</p><small>Ground beef and boneless chicken count by raw weight across cuts or lean percentages. Check the cut for your recipe. Cooked liver is weighed separately.</small>'+items+'</section>'
+}
+function dismiss(){delete S.pantryMerge;save();render()}
 function change(j,delta){
+ migrate()
  const d=day(),n=S.days.length
  if(!d||!active()||!use(n))return
  const q=servingCount(d,j),next=Math.max(0,q+delta),r=recipes(n)[j]
  if(r[1][5]&&next>1)return
- d.dcUsed??={};d.servings??={};S.dcStock??={}
+ d.dcUsed??={};d.servings??={}
  d.dcUsed[j]=r[1].map((v,k)=>{
  const used=d.dcUsed[j]?.[k]||0
  const debit=next===0?-used:Math.max(-used,Math.min(stock(k),v*(next-q)))
- S.dcStock[k]=stock(k)-debit
+ moveStock(k,-debit)
  return used+debit
  })
  d.aresDiet=true;d.meals[j]=next>0;d.servings[j]=next
@@ -1611,25 +1676,26 @@ function basket(){
  for(let n=view;n<=end;n++)if(use(n))recipes(n).forEach((r,j)=>{
  if(!timeline()[n-1]?.meals[j])r[1].forEach((v,k)=>need[k]+=v)
  })
- const packs=need.map((v,k)=>Math.max(0,Math.ceil((v-stock(k))/products[k][2])))
+ const packs=need.map((v,k)=>Math.max(0,Math.ceil((v-stock(k)-1e-6)/products[k][2])))
  return {end,need,packs,cost:Math.round(packs.reduce((s,v,k)=>s+v*products[k][3],0)*100+1e-7)/100}
 }
 function edit(k,add){
- const p=products[k],v=add?basket().packs[k]*p[2]:stock(k)
+ const p=products[k],v=add?basket().packs[k]*p[2]:+stock(k).toFixed(2)
  pop(p[0],'<form onsubmit="event.preventDefault();aresMenu.set('+k+','+add+',this.elements.qty.value)"><label>'+(add?'Add to stock':'Set current stock')+' ('+p[1]+')<input type="number" required min="0" step="'+([2,3].includes(k)?1:0.01)+'" name="qty" value="'+v+'"></label>'+(k===5?'<p>Enter actual cooked grams. A 1 lb raw pack is estimated to yield 300 g.</p>':'')+'<button type="submit" class="primary wide">Save</button></form>')
 }
 function set(k,add,v){
  if(!Number.isFinite(+v)||+v<0)return
- S.dcStock??={};S.dcStock[k]=(add?stock(k):0)+Number(v);save();modal.close();render()
+ if((k===2||k===3)&&!Number.isInteger(+v))return
+ moveStock(k,Number(v)-(add?0:stock(k)));save();modal.close();render()
 }
-function shop(pantry=false){
+function shop(){
  const {end,need,packs,cost}=basket()
- return (pantry?'':'<div class="tabs" data-swipe="range">'+[1,7,30].map(x=>btn(x+' day'+(x>1?'s':''),'aresMenu.range('+x+')',span===x?'primary':'soft')).join('')+'</div><h2>Days '+view+'–'+end+' · $'+cost.toFixed(2)+'</h2><small>Estimated checkout for unlogged carnivore meals. Full packs where applicable. Prices vary.</small>')+
- '<p>Separate carnivore pantry · raw meat weights except cooked liver.</p>'+products.map(([name,u,size,price,label],k)=>{
+ return '<div class="tabs" data-swipe="range">'+[1,7,30].map(x=>btn(x+' day'+(x>1?'s':''),'aresMenu.range('+x+')',span===x?'primary':'soft')).join('')+'</div><h2>Days '+view+'–'+end+' · $'+cost.toFixed(2)+'</h2><small>Estimated checkout for unlogged carnivore meals. Full packs where applicable. Prices vary.</small>'+
+ '<p>Shared pantry · Raw meat weights except cooked liver.</p>'+products.map(([name,u,size,price,label],k)=>{
  const num=packs[k]
- if(!pantry&&!need[k])return ''
- return '<div class="entry"><b>'+name+'</b><p>'+(pantry?'':'Need '+fmt(k,need[k])+' · ')+'On hand '+fmt(k,stock(k))+'</p>'+
- (pantry?btn('Edit','aresMenu.edit('+k+',false)','soft'):num?btn('Add '+(k===1?fmt(k,num):num+' × '+label)+' · $'+(num*price).toFixed(2),'aresMenu.edit('+k+',true)','soft'):'<small>✓ Covered</small>')+'</div>'
+ if(!need[k])return ''
+ return '<div class="entry"><b>'+name+'</b>'+(catalog()[k]?'<br><small>Uses '+esc(foodLabel(catalog()[k].id))+' from Pantry</small>':'')+'<p>'+'Need '+fmt(k,need[k])+' · '+'On hand '+fmt(k,stock(k))+'</p>'+
+ (num?btn('Add '+(k===1?fmt(k,num):num+' × '+label)+' · $'+(num*price).toFixed(2),'aresMenu.edit('+k+',true)','soft'):'<small>✓ Covered</small>')+'</div>'
  }).join('')+'<small>Allow 300 g cooked liver per raw pound for shopping. Correct the yield in Pantry. Refrigerate promptly, use cooked meat within 3–4 days and freeze later portions.</small>'
 }
 function screen(){
@@ -1639,8 +1705,9 @@ function screen(){
 }
 function install(){
  const base=foodView,pantry=pantryView,log=meal,sum=sumStats,originalRows=meals,reset=resetNutrition
- foodView=()=>{if(use(view))screen();else{base();main.insertAdjacentHTML('afterbegin',switcher(view))}}
- pantryView=()=>{if(S.aresDiet)main.innerHTML=switcher(view)+shop(true);else{pantry();main.insertAdjacentHTML('afterbegin',switcher(view))}}
+ migrate()
+ foodView=()=>{migrate();if(foodTab===2?S.aresDiet:use(view))screen();else{base();main.insertAdjacentHTML('afterbegin',switcher(view))}}
+ pantryView=()=>{migrate();pantry();main.insertAdjacentHTML('afterbegin',switcher(view)+sharedPantry())}
  sumStats=(n,d)=>use(n)?totals(n,d):sum(n,d)
  meals=(p,d,n=S.days.length||1)=>use(n)?rows(n,!!d&&d===day()&&active()):originalRows(p,d,n)
  meal=j=>{const n=S.days.length;if(!use(n))return log(j);const q=servingCount(day(),j);change(j,q?-q:1)}
@@ -1650,5 +1717,5 @@ function install(){
  day().meals.forEach((yes,j)=>{if(yes)change(j,-servingCount(day(),j))})
  }
 }
-return {install,use,lookup,steps,code,recipes,change,choose,recipe,edit,set,basket,range:x=>{span=x;render()}}
+return {install,dismiss,use,lookup,steps,code,recipes,change,choose,recipe,edit,set,basket,range:x=>{span=x;render()}}
 })()
