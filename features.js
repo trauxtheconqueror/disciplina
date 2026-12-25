@@ -1567,21 +1567,34 @@ function steps(id){const r=lookup(id);return r?[amounts(r),...r[3]]:method(id)}
 function totals(n,d){
  return recipes(n).reduce((a,r,j)=>a.map((x,k)=>x+r[2][k]*(d?servingCount(d,j):1)),[0,0,0,0]).map(x=>+x.toFixed(1))
 }
+function glyph(k){
+ const shapes=[
+ 'M5 7C8 2 19 2 21 9c2 7-7 6-10 10C6 24-2 16 5 7Z M10 9a2.7 2.7 0 1 0 5.4 0A2.7 2.7 0 1 0 10 9 M5 13l2-3m0 6 1-1',
+ 'M9 16c-3-3-1-8 2-11a6 6 0 0 1 9 8C17 16 12 19 9 16Z M9 14l-4 3a2 2 0 1 0 0 4 2 2 0 1 0 4-1l2-3 M12 8l2-1',
+ 'M19 14a7 7 0 1 1-14 0C5 9 9 2 12 2s7 7 7 12Z M8.5 14a3.5 3.5 0 0 0 3 3.5',
+ 'M2 12C6 6 14 5 18 11l4-4v10l-4-4C14 19 6 18 2 12Z M8 11h.1 M12 8q3 4 0 8',
+ 'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0C19 10 14 6 12 2Z M9 14q0 3 3 3',
+ 'M3 10q0-6 6-5l11 2q4 1 1 5l-7 3-4 4q-7 3-7-3Z M13 6v5l-2 5',
+ 'M3 3v6q0 3 3 3t3-3V3 M6 3v18 M19 21V3q-5 1-5 10h5',
+ 'M2 17h20 M4 14a8 8 0 0 1 16 0 M12 6V3 M9 3h6 M5 21h14'
+ ]
+ return '<svg width="23" height="23" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+shapes[k]+'"/></svg>'
+}
 function switcher(n){
- return '<div class="box"><label>Meal plan<select style="width:100%" onchange="aresMenu.choose(this.value)"><option value="base">Original</option><option value="dc" '+(S.aresDiet?'selected':'')+'>Budget carnivore · Dairy-free</option></select></label><small>Applies to unlogged days. Logged menus stay in place.</small>'+(use(n)!==!!S.aresDiet?'<p>Day '+n+' keeps its logged '+(use(n)?'carnivore':'original')+' menu.</p>':'')+'</div>'
+ return '<div class="planChoice"><label><span class="foodMark">'+glyph(6)+'</span><span class="planText"><small>Meal plan</small><strong>'+(S.aresDiet?'Budget carnivore · Dairy-free':'Original')+'</strong></span><select aria-label="Meal plan" onchange="aresMenu.choose(this.value)"><option value="base">Original</option><option value="dc" '+(S.aresDiet?'selected':'')+'>Budget carnivore · Dairy-free</option></select></label>'+(use(n)!==!!S.aresDiet?'<small>Day '+n+' keeps its logged '+(use(n)?'carnivore':'original')+' menu.</small>':'')+'</div>'
 }
 function choose(value){
  S.aresDiet=value==='dc';save();render()
 }
 function rows(n,editable){
  const d=timeline()[n-1]
- return recipes(n).map((r,j)=>{
+ return '<div class="mealStack">'+recipes(n).map((r,j)=>{
  const q=servingCount(d,j)
- return '<div class="entry"><small>'+slots[j]+'</small><p><b>'+r[0]+'</b></p><small>'+amounts(r)+'</small><p>'+r[2][0]+' kcal · '+r[2][1]+' P / '+r[2][2]+' C / '+r[2][3]+' F (g)</p>'+
+ return '<article class="menuTile tint'+[2,0,1,3,5][j]+'"><div class="foodHeading"><span class="foodMark">'+glyph([2,0,1,3,7][j])+'</span><div><small>'+slots[j]+'</small><strong>'+r[0]+'</strong></div><b>'+r[2][0]+' kcal</b></div><p>'+amounts(r)+'</p><div class="macroKeys">'+['Protein','Carbs','Fat'].map((t,i)=>'<span>'+t+' <b>'+r[2][i+1]+'g</b></span>').join('')+'</div><div class="foodActions">'+
  btn('Recipe','aresMenu.recipe('+n+','+j+')','soft')+
- (editable?btn(q?'✓ Logged · Undo':'Log meal','meal('+j+')',q?'primary':'soft'):q?'<small>✓ Logged</small>':'')+
- (editable&&q&&!r[1][5]?'<div class="portions">'+btn('−','aresMenu.change('+j+',-.5)')+'<b>'+q+' ×</b>'+btn('+','aresMenu.change('+j+',.5)')+'</div>':'')+'</div>'
- }).join('')
+ (editable?btn(q?'✓ Logged · Undo':'Log meal','meal('+j+')',q?'primary':'soft'):q?'<small>✓ Logged</small>':'')+'</div>'+
+ (editable&&q&&!r[1][5]?'<div class="portions">'+btn('−','aresMenu.change('+j+',-.5)')+'<b>'+q+' ×</b>'+btn('+','aresMenu.change('+j+',.5)')+'</div>':'')+'</article>'
+ }).join('')+'</div>'
 }
 function instructions(n,j){
  const r=recipes(n)[j]
@@ -1690,13 +1703,17 @@ function set(k,add,v){
 }
 function shop(){
  const {end,need,packs,cost}=basket()
- return '<div class="tabs" data-swipe="range">'+[1,7,30].map(x=>btn(x+' day'+(x>1?'s':''),'aresMenu.range('+x+')',span===x?'primary':'soft')).join('')+'</div><h2>Days '+view+'–'+end+' · $'+cost.toFixed(2)+'</h2><small>Estimated checkout for unlogged carnivore meals. Full packs where applicable. Prices vary.</small>'+
- '<p>Shared pantry · Raw meat weights except cooked liver.</p>'+products.map(([name,u,size,price,label],k)=>{
- const num=packs[k]
+ const count=need.filter(Boolean).length,left=packs.filter(Boolean).length,done=count-left
+ return '<div class="tabs" data-swipe="range">'+[1,7,30].map(x=>btn(x+' day'+(x>1?'s':''),'aresMenu.range('+x+')',span===x?'primary':'soft')).join('')+'</div>'+
+ '<section class="marketTotal"><div><small>Estimated checkout · Day'+(view===end?' '+view:'s '+view+'–'+end)+'</small><strong>$'+cost.toFixed(2)+'</strong><span>'+(left?left+' item'+(left===1?'':'s')+' to buy':count?'Pantry stocked':'No meals left to shop for')+'</span></div><div class="stockRing" style="--fill:'+(count?100*done/count:0)+'%"><div><b>'+done+' / '+count+'</b><small>In stock</small></div></div></section>'+
+ '<div class="marketTitle"><h2>Shopping list</h2>'+btn('Pantry ›','go(5)','todayKey')+'</div><div class="marketList">'+products.map(([name,u,size,price,label],k)=>{
+ const num=packs[k],link=catalog()[k]
  if(!need[k])return ''
- return '<div class="entry"><b>'+name+'</b>'+(catalog()[k]?'<br><small>Uses '+esc(foodLabel(catalog()[k].id))+' from Pantry</small>':'')+'<p>'+'Need '+fmt(k,need[k])+' · '+'On hand '+fmt(k,stock(k))+'</p>'+
- (num?btn('Add '+(k===1?fmt(k,num):num+' × '+label)+' · $'+(num*price).toFixed(2),'aresMenu.edit('+k+',true)','soft'):'<small>✓ Covered</small>')+'</div>'
- }).join('')+'<small>Allow 300 g cooked liver per raw pound for shopping. Correct the yield in Pantry. Refrigerate promptly, use cooked meat within 3–4 days and freeze later portions.</small>'
+ const packText=k===1?fmt(k,num):num+' × '+label
+ return '<article class="marketItem tint'+k+(num?'':' stocked')+'"><div class="foodHeading"><span class="foodMark">'+glyph(k)+'</span><div><strong>'+name+'</strong><small>Need '+fmt(k,need[k])+' · Have '+fmt(k,stock(k))+'</small></div>'+(num?'<b>$'+(Math.round((num*price+1e-8)*100)/100).toFixed(2)+'</b>':'<b>✓ Covered</b>')+'</div>'+
+ (link&&k<2&&stock(k)>0?'<small>Counts '+esc(foodLabel(link.id))+' from Pantry</small>':'')+
+ (num?'<button class="addStock" onclick="aresMenu.edit('+k+',true)"><span>＋ Add to pantry</span><b>'+packText+'</b></button>':'')+'</article>'
+ }).join('')+'</div><details class="marketNotes"><summary>Shopping notes</summary><small>Prices are estimates for unlogged meals, rounded up to full packs where applicable. Meat weights are raw except liver. Allow 300 g cooked liver per raw pound and correct the yield in Pantry. Refrigerate promptly, use cooked meat within 3–4 days and freeze later portions.</small></details>'
 }
 function screen(){
  const n=view,i=cycle(n),d=timeline()[n-1]
