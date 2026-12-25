@@ -74,6 +74,7 @@ function installFeatures(){
  const originalShopping=shopping,originalPantry=pantryView
  shopping=()=>originalShopping().replace('<div class="tabs">','<div class="tabs" data-swipe="range">').replaceAll('cart(this.dataset.k,this.checked)','askPurchase(this.dataset.k,this)').replace('Check a purchase to add the full amount to Pantry.','Check an item to confirm how much you bought.').replace('Buying a different size? Adjust your count in Pantry.','Partial purchases stay on the list until covered.')
  pantryView=()=>{originalPantry();main.innerHTML=main.innerHTML.replace('Purchases add full packs.','Purchases add the quantity you confirmed.')}
+ aresMenu.install()
  render=()=>{
  nativeHeader()
  drawDock()
@@ -642,7 +643,7 @@ function resetNutrition(){
 function nutritionBox(n,d){
  const total=sumStats(n),logged=d?sumStats(n,d):total
  const reset=d&&d===day()&&!S.finished&&d.meals.some(Boolean)?btn('Reset','resetNutrition()','tinyReset'):''
- return '<section class="box meter"><div class="spread"><div class="cap">'+(d?'Logged · Day '+n:'Preview only')+'</div>'+reset+'</div><div class="water">'+counterValue(logged[0])+' <span>'+(d?'/ '+total[0]+' kcal':'kcal planned')+'</span></div><div class="line"><div style="width:'+(d?Math.min(100,100*logged[0]/total[0]):0)+'%"></div></div>'+(logged[0]>total[0]?'<small>'+(logged[0]-total[0])+' kcal over plan</small>':'')+'<div class="macro">'+['Protein','Carbs','Fat'].map((label,i)=>'<div><small>'+label+'</small><b>'+counterValue(logged[i+1])+(d?' / '+total[i+1]:'')+' g</b></div>').join('')+'</div><small>Estimated from recipe portions. Adjust logged meals by half a serving.</small></section>'
+ return '<section class="box meter"><div class="spread"><div class="cap">'+(d?'Logged · Day '+n:'Preview only')+'</div>'+reset+'</div><div class="water">'+counterValue(logged[0])+' <span>'+(d?'/ '+total[0]+' kcal':'kcal planned')+'</span></div><div class="line"><div style="width:'+(d?Math.min(100,100*logged[0]/total[0]):0)+'%"></div></div>'+(logged[0]>total[0]?'<small>'+(logged[0]-total[0])+' kcal over plan</small>':'')+'<div class="macro">'+['Protein','Carbs','Fat'].map((label,i)=>'<div><small>'+label+'</small><b>'+counterValue(logged[i+1])+(d?' / '+total[i+1]:'')+' g</b></div>').join('')+'</div><small>Estimated from recipe portions. Adjust servings where available.</small></section>'
 }
 function servingRows(p,d,n=S.days.length||1){
  const log=timeline()[n-1]
@@ -876,6 +877,7 @@ function activeSession(){
 function runningSeconds(){return Math.floor((Date.now()-S.liveRun.started)/1000)}
 function kitchenTime(){return S.cooking?.until?timeLabel((S.cooking.until-Date.now())/1000):''}
 function groceryStatus(){
+ if(aresMenu.use(view)){const {packs,need}=aresMenu.basket();return {left:packs.filter(Boolean),all:need.filter(Boolean).length}}
  const list=needList(),all=Object.keys(list),remaining=all.filter(k=>list[k].num)
  return {left:remaining,all:all.length,list}
 }
@@ -883,7 +885,7 @@ function getLiveCard(){
  const d=day(),i=activeSession()
  if(S.liveRun)return ['run','Running',timeLabel(runningSeconds())+' · '+Number(S.liveRun.miles)+' mi',4]
  if(i>=0)return ['session',workoutTitle(i),clock(i)+' · '+(i?'Indoor':'Outdoor'),5]
- if(S.cooking)return ['cook',foodNames[S.cooking.id],kitchenTime()||'Step '+(S.cooking.step+1),6]
+ if(S.cooking)return ['cook',aresMenu.lookup(S.cooking.id)?.[0]||foodNames[S.cooking.id],kitchenTime()||'Step '+(S.cooking.step+1),6]
  if(tab===3&&foodTab===2){
  const g=groceryStatus()
  return ['shop','Groceries',g.left.length?g.left.length+' of '+g.all+' remaining':'List covered',13]
@@ -960,7 +962,7 @@ function finishTrackedRun(store){
  delete S.liveRun;save();refreshActivity();if(store)liveAction(()=>go(7))
 }
 function cookStart(j){
- const id=mealIds(view)[j]
+ const id=aresMenu.use(view)?aresMenu.code(view,j):mealIds(view)[j]
  S.cooking={id,step:0,until:0};save();refreshActivity()
 }
 function cookChange(change){
@@ -969,7 +971,7 @@ function cookChange(change){
  if(change==='end')delete S.cooking
  else if(change==='timer'){const min=Number($('#cookMins').value);if(!Number.isFinite(min)||min<=0)return alert('Enter minutes.');c.until=Date.now()+60000*min}
  else if(change==='cancel')c.until=0
- else c.step=Math.max(0,Math.min(method(c.id).length-1,c.step+change))
+ else c.step=Math.max(0,Math.min(aresMenu.steps(c.id).length-1,c.step+change))
  save();refreshActivity()
 }
 function liveButtons(){
@@ -982,12 +984,14 @@ function liveButtons(){
  case 'runReady':return '<p>'+esc(card[2])+'</p>'+btn('Start run timer','beginTrackedRun()','primary wide')+act('Log a completed run','trainingForm(-1,-1,true)')+'<small>Enter miles manually. Run the Date stays separate from your workout log.</small>'
  case 'run':return clockFace(timeLabel(runningSeconds()))+'<b id="livePace"></b><label>Miles so far<input type="number" inputmode="decimal" min="0" step="any" value="'+(Number(S.liveRun.miles)||'')+'" oninput="updateDistance(this.value)"></label>'+btn('End and log run','finishTrackedRun(true)','primary wide')+btn('Discard run','finishTrackedRun(false)','danger wide')
  case 'shop':{
+ if(aresMenu.use(view))return '<h2>Estimated $'+aresMenu.basket().cost.toFixed(2)+'</h2>'+act('View grocery list','render()')+act('View pantry','go(5)')
  const g=groceryStatus()
  return '<h2>'+g.left.length+' of '+g.all+' remaining</h2><div class="liveItems">'+g.left.map(k=>'<button class="shelf" onclick="liveAction(()=>askPurchase(\''+k+'\',{checked:true}))"><span>'+esc(foodLabel(k))+'</span><b>'+esc(g.list[k].buy)+'</b></button>').join('')+'</div>'+act('View pantry','go(5)')
  }
- case 'recipe':return mealIds(view).map((id,j)=>btn(esc(foodNames[id]),'cookStart('+j+')')).join('')
+ case 'recipe':if(aresMenu.use(view))return aresMenu.recipes(view).map((r,j)=>btn(r[0],'cookStart('+j+')')).join('')
+ return mealIds(view).map((id,j)=>btn(esc(foodNames[id]),'cookStart('+j+')')).join('')
  case 'cook':{
- const c=S.cooking,steps=method(c.id)
+ const c=S.cooking,steps=aresMenu.steps(c.id)
  return '<small>Step '+(c.step+1)+' of '+steps.length+'</small><p class="recipeFocus">'+esc(String(steps[c.step]))+'</p><div class="tabs">'+(c.step?btn('Back','cookChange(-1)','soft'):'')+(c.step<steps.length-1?btn('Next','cookChange(1)','primary'):'')+'</div>'+(c.until?clockFace(kitchenTime())+btn('Cancel timer',"cookChange('cancel')"):'<label>Minutes<input id="cookMins" type="number" inputmode="decimal" value="5" min=".1" step="any"></label>'+btn('Start timer',"cookChange('timer')"))+btn('Finish cooking',"cookChange('end')",'primary wide')
  }
  case 'training':return act('Log workout','trainingForm()',true)+[0,1].map(j=>d&&!d.ok[j]?btn('Start '+(j?'indoor':'outdoor')+' timer','clockStart('+j+')'):'').join('')
@@ -1502,3 +1506,149 @@ function drawSections(bar,root){
  }
  settleSection(bar,index)
 }
+
+// Optional dairy-free rotation. No access to unlock credentials or changes to plan.dat.
+const aresMenu=(()=>{
+const products=[
+ ['80/20 ground beef','oz',80,23.93,'5 lb roll'],
+ ['Boneless chicken thighs','oz',1,3.22/16,'oz'],
+ ['Large eggs','eggs',12,1.97,'dozen'],
+ ['Bone-in sardines in water','tins',1,1.42,'3.75 oz tin'],
+ ['Pure beef tallow','g',396,14.84,'396 g jar'],
+ ['Beef liver, cooked','g',300,2.82,'1 lb raw pack']
+]
+const morning=['Beef & egg scramble','Boiled eggs with beef bites','Folded beef omelet','Fried eggs on a patty','Eggs with crispy mince','Beef egg muffins','Breakfast burger with eggs']
+const chicken=['Roast thighs','Pulled chicken','Baked chicken strips','Seared thigh slices','Chicken skewers','Crispy roast chicken','Poached thighs']
+const evening=['Patties with chopped liver','Burger steaks','Beef & liver skillet','Twin smash burgers','Crumbled beef with liver','Oven meatballs','Grilled patties']
+const eggs=[
+ 'Beat the eggs. Fold into the beef over low heat until set.',
+ 'Cover eggs with water, bring to a boil and cook until firm. Cool, peel and serve with the beef bites.',
+ 'Pour beaten eggs into a skillet. When almost set, add beef and fold. Cook through.',
+ 'Fry the eggs until yolks and whites are firm. Stack on the patty.',
+ 'Brown the mince until crisp at the edges. Make four wells, add eggs and cover until set.',
+ 'Divide cooked beef among greased muffin cups, add beaten eggs and bake at 350°F until set.',
+ 'Cook the eggs separately until firm. Serve over the breakfast burger.'
+]
+const poultry=[
+ 'Spread whole thighs in a single layer. Roast at 425°F for about 20–25 minutes.',
+ 'Cover thighs with water and simmer gently until done. Shred with two forks and moisten with the cooking liquid.',
+ 'Slice into thick strips, coat lightly in tallow and bake at 425°F for about 15–20 minutes.',
+ 'Sear thighs in a skillet over medium heat. Turn, cover and finish on low. Rest before slicing.',
+ 'Cut into equal cubes, thread on metal skewers and grill over medium heat, turning frequently.',
+ 'Pat dry, coat lightly in tallow and spread on a rack. Roast at 425°F until browned, about 20–25 minutes.',
+ 'Submerge in barely simmering water. Cover and poach until cooked through. Serve sliced with the broth.'
+]
+const tips=['Try smaller portions across the day.','Check digestion and fat tolerance.','Check hunger between workouts.','Move heavier meals away from exercise.','Compare energy on an easy workout.','Check sleep and prepare tomorrow’s meals.','Review recovery before continuing.']
+const cycle=n=>(n-1)%7
+function recipes(n){
+ const i=cycle(n),l=[0,2,4].includes(i),patty=[3,6].includes(i)
+ return [
+ [morning[i],[4,0,4,0,8,0],[654,45,2,58],[patty?'Shape the beef into a thin patty.':'Break up the beef into small bites.', 'Heat tallow and cook beef to 160°F.',eggs[i],'Cook egg mixtures to 160°F.']],
+ ['Mini beef patties',[4,0,0,0,0,0],[287,19,0,23],['Divide the beef into two equal balls and flatten.','Sear in a hot skillet, turning once. Cook centers to 160°F.']],
+ [chicken[i],[0,12,0,0,10,0],[575,65,0,34],['Trim the chicken. Use tallow for roasting or searing, or melt it over poached meat.',poultry[i],'Check the thickest piece reaches 165°F before serving.']],
+ ['Sardines with soft bones',[0,0,0,1,0,0],[150,19,0,8],['Drain a tin of plain sardines packed in water.','Mash the soft edible bones into the fish and serve.']],
+ [evening[i],[8,0,0,0,10,l?15:0],[664+(l?26:0),39+(l?4:0),l ? 0.8 : 0,55+(l?1:0)],[
+ i===5?'Roll into eight balls. Bake on a greased tray at 400°F for about 15–20 minutes.':[2,4].includes(i)?'Brown the crumbled beef in tallow, stirring frequently.':'Form two patties. Lightly grease a skillet or grill with tallow and sear both sides.',
+ 'Cook ground beef to 160°F.' ,...(l?['Separately pan-cook liver to 160°F. Weigh 15 g after cooking, chop and fold into the beef. Do not double missed portions.']:[])]]
+ ]
+}
+const use=n=>{
+ const d=timeline()[n-1]
+ return d?.meals?.some(Boolean)?d.aresDiet===true:S.aresDiet===true
+}
+const fmt=(k,v)=>k<2&&v>=16?+(v/16).toFixed(3)+' lb':+v.toFixed(1)+' '+products[k][1]
+const amounts=r=>r[1].map((v,k)=>v?fmt(k,v)+' '+['beef','chicken','', '','tallow','cooked liver'][k]:'').filter(Boolean).join(' · ')
+const code=(n,j)=>'dc-'+cycle(n)+'-'+j
+function lookup(id){
+ const m=/^dc-([0-6])-([0-4])$/.exec(id)
+ if(m)return recipes(+m[1]+1)[+m[2]]
+}
+function steps(id){const r=lookup(id);return r?[amounts(r),...r[3]]:method(id)}
+function totals(n,d){
+ return recipes(n).reduce((a,r,j)=>a.map((x,k)=>x+r[2][k]*(d?servingCount(d,j):1)),[0,0,0,0]).map(x=>+x.toFixed(1))
+}
+function switcher(n){
+ return '<div class="box"><label>Meal plan<select style="width:100%" onchange="aresMenu.choose(this.value)"><option value="base">Original</option><option value="dc" '+(S.aresDiet?'selected':'')+'>Budget carnivore · Dairy-free</option></select></label><small>Applies to unlogged days. Logged menus stay in place.</small>'+(use(n)!==!!S.aresDiet?'<p>Day '+n+' keeps its logged '+(use(n)?'carnivore':'original')+' menu.</p>':'')+'</div>'
+}
+function choose(value){
+ S.aresDiet=value==='dc';save();render()
+}
+function rows(n,editable){
+ const d=timeline()[n-1]
+ return recipes(n).map((r,j)=>{
+ const q=servingCount(d,j)
+ return '<div class="entry"><small>'+slots[j]+'</small><p><b>'+r[0]+'</b></p><small>'+amounts(r)+'</small><p>'+r[2][0]+' kcal · '+r[2][1]+' P / '+r[2][2]+' C / '+r[2][3]+' F (g)</p>'+
+ btn('Recipe','aresMenu.recipe('+n+','+j+')','soft')+
+ (editable?btn(q?'✓ Logged · Undo':'Log meal','meal('+j+')',q?'primary':'soft'):q?'<small>✓ Logged</small>':'')+
+ (editable&&q&&!r[1][5]?'<div class="portions">'+btn('−','aresMenu.change('+j+',-.5)')+'<b>'+q+' ×</b>'+btn('+','aresMenu.change('+j+',.5)')+'</div>':'')+'</div>'
+ }).join('')
+}
+function instructions(n,j){
+ const r=recipes(n)[j]
+ return '<p>'+amounts(r)+'</p><ol>'+r[3].map(t=>'<li>'+t+'</li>').join('')+'</ol>'
+}
+function recipe(n,j){pop(recipes(n)[j][0],instructions(n,j))}
+function stock(k){return Math.max(0,Number(S.dcStock?.[k])||0)}
+function change(j,delta){
+ const d=day(),n=S.days.length
+ if(!d||!active()||!use(n))return
+ const q=servingCount(d,j),next=Math.max(0,q+delta),r=recipes(n)[j]
+ if(r[1][5]&&next>1)return
+ d.dcUsed??={};d.servings??={};S.dcStock??={}
+ d.dcUsed[j]=r[1].map((v,k)=>{
+ const used=d.dcUsed[j]?.[k]||0
+ const debit=next===0?-used:Math.max(-used,Math.min(stock(k),v*(next-q)))
+ S.dcStock[k]=stock(k)-debit
+ return used+debit
+ })
+ d.aresDiet=true;d.meals[j]=next>0;d.servings[j]=next
+ if(!next){delete d.servings[j];delete d.dcUsed[j]}
+ if(!d.meals.some(Boolean)){delete d.aresDiet;delete d.servings}
+ redrawNutrition()
+}
+function basket(){
+ const end=Math.min(75,view+span-1),need=products.map(()=>0)
+ for(let n=view;n<=end;n++)if(use(n))recipes(n).forEach((r,j)=>{
+ if(!timeline()[n-1]?.meals[j])r[1].forEach((v,k)=>need[k]+=v)
+ })
+ const packs=need.map((v,k)=>Math.max(0,Math.ceil((v-stock(k))/products[k][2])))
+ return {end,need,packs,cost:Math.round(packs.reduce((s,v,k)=>s+v*products[k][3],0)*100+1e-7)/100}
+}
+function edit(k,add){
+ const p=products[k],v=add?basket().packs[k]*p[2]:stock(k)
+ pop(p[0],'<form onsubmit="event.preventDefault();aresMenu.set('+k+','+add+',this.elements.qty.value)"><label>'+(add?'Add to stock':'Set current stock')+' ('+p[1]+')<input type="number" required min="0" step="'+([2,3].includes(k)?1:0.01)+'" name="qty" value="'+v+'"></label>'+(k===5?'<p>Enter actual cooked grams. A 1 lb raw pack is estimated to yield 300 g.</p>':'')+'<button type="submit" class="primary wide">Save</button></form>')
+}
+function set(k,add,v){
+ if(!Number.isFinite(+v)||+v<0)return
+ S.dcStock??={};S.dcStock[k]=(add?stock(k):0)+Number(v);save();modal.close();render()
+}
+function shop(pantry=false){
+ const {end,need,packs,cost}=basket()
+ return (pantry?'':'<div class="tabs" data-swipe="range">'+[1,7,30].map(x=>btn(x+' day'+(x>1?'s':''),'aresMenu.range('+x+')',span===x?'primary':'soft')).join('')+'</div><h2>Days '+view+'–'+end+' · $'+cost.toFixed(2)+'</h2><small>Estimated checkout for unlogged carnivore meals. Full packs where applicable. Prices vary.</small>')+
+ '<p>Separate carnivore pantry · raw meat weights except cooked liver.</p>'+products.map(([name,u,size,price,label],k)=>{
+ const num=packs[k]
+ if(!pantry&&!need[k])return ''
+ return '<div class="entry"><b>'+name+'</b><p>'+(pantry?'':'Need '+fmt(k,need[k])+' · ')+'On hand '+fmt(k,stock(k))+'</p>'+
+ (pantry?btn('Edit','aresMenu.edit('+k+',false)','soft'):num?btn('Add '+(k===1?fmt(k,num):num+' × '+label)+' · $'+(num*price).toFixed(2),'aresMenu.edit('+k+',true)','soft'):'<small>✓ Covered</small>')+'</div>'
+ }).join('')+'<small>Allow 300 g cooked liver per raw pound for shopping. Correct the yield in Pantry. Refrigerate promptly, use cooked meat within 3–4 days and freeze later portions.</small>'
+}
+function screen(){
+ const n=view,i=cycle(n),d=timeline()[n-1]
+ const intro='<div class="box"><div class="cap">'+(n<=7?'Adjustment · '+n+' of 7':'Rotation · '+(i+1)+' of 7')+'</div><p>'+(n<=7?tips[i]:'Dairy-free · Approx. 2–3 g carbs')+'</p><small>Raw meat weights except liver. '+(recipes(n)[4][1][5]?'15 g cooked liver today.':'No liver today.')+' Tallow totals up to 28 g per day.</small><details><summary>Nutrition notes</summary><p>This restrictive menu is incomplete. Review vitamin C, calcium, other micronutrients and training fuel with a clinician before starting. Avoid combining liver with extra retinol, copper or liver supplements. No catch-up servings.</p></details></div>'
+ main.innerHTML=switcher(n)+daySelector()+(foodTab===2?shop():intro+(foodTab===1?recipes(n).map((r,j)=>'<details class="box"><summary>'+r[0]+'</summary>'+instructions(n,j)+btn('Cook along','cookStart('+j+')','soft')+'</details>').join(''):nutritionBox(n,d)+rows(n,!!d&&d===day()&&active())))
+}
+function install(){
+ const base=foodView,pantry=pantryView,log=meal,sum=sumStats,originalRows=meals,reset=resetNutrition
+ foodView=()=>{if(use(view))screen();else{base();main.insertAdjacentHTML('afterbegin',switcher(view))}}
+ pantryView=()=>{if(S.aresDiet)main.innerHTML=switcher(view)+shop(true);else{pantry();main.insertAdjacentHTML('afterbegin',switcher(view))}}
+ sumStats=(n,d)=>use(n)?totals(n,d):sum(n,d)
+ meals=(p,d,n=S.days.length||1)=>use(n)?rows(n,!!d&&d===day()&&active()):originalRows(p,d,n)
+ meal=j=>{const n=S.days.length;if(!use(n))return log(j);const q=servingCount(day(),j);change(j,q?-q:1)}
+ resetNutrition=()=>{
+ if(!use(S.days.length))return reset()
+ if(!active()||!confirm('Clear today’s carnivore meals and restore deducted stock?'))return
+ day().meals.forEach((yes,j)=>{if(yes)change(j,-servingCount(day(),j))})
+ }
+}
+return {install,use,lookup,steps,code,recipes,change,choose,recipe,edit,set,basket,range:x=>{span=x;render()}}
+})()
